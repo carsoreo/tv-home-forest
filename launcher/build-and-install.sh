@@ -5,12 +5,20 @@ cd "$(dirname "$0")"
 : "${TV_HOST:?set TV_HOST to the TV IP address, e.g. TV_HOST=192.168.1.50 $0}"
 # macOS: java_home or Homebrew; Linux: the java on PATH.
 export JAVA_HOME="${JAVA_HOME:-$(/usr/libexec/java_home -v 17 2>/dev/null || { [ -d /opt/homebrew/opt/openjdk@17 ] && echo /opt/homebrew/opt/openjdk@17; } || java -XshowSettings:properties -version 2>&1 | awk '/java.home/ {print $3}')}"
+# Neither of them: the Java that Android Studio brings, on macOS and in its usual places on Linux.
+if [ -z "$JAVA_HOME" ]; then
+  for d in "/Applications/Android Studio.app/Contents/jbr/Contents/Home" ~/android-studio/jbr /opt/android-studio/jbr /usr/local/android-studio/jbr /snap/android-studio/current/jbr; do
+    if [ -x "$d/bin/java" ]; then export JAVA_HOME="$d"; break; fi
+  done
+fi
 # Android Studio's default SDK location on macOS, then on Linux, then Homebrew's command-line tools.
 export ANDROID_HOME="${ANDROID_HOME:-$(for d in ~/Library/Android/sdk ~/Android/Sdk; do [ -d "$d" ] && echo "$d" && break; done)}"
 export ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}"
 export PATH="$JAVA_HOME/bin:$PATH"
 [ -f local.properties ] || echo "sdk.dir=$ANDROID_HOME" > local.properties
-./gradlew assembleRelease -q --console=plain
+# CONTINUE_CARDS=1: the last film and game of a Batocera box on Home (docs/continue.md). Only then does the launcher get internet access.
+CARDS=false; [ "${CONTINUE_CARDS:-0}" = 1 ] && CARDS=true
+./gradlew assembleRelease -PcontinueCards=$CARDS -q --console=plain
 TOOLS="$(cd ../tools && pwd)"   # absolute, so the venv's Python doesn't warn about "../" in its prefix
 PY=$TOOLS/venv/bin/python
 [ -x "$PY" ] || PY=$TOOLS/venv/Scripts/python.exe
@@ -50,7 +58,7 @@ if [ -z "${STOCK_LAUNCHER:-}" ]; then
       else
         echo "ERROR: Home currently resolves to '${HOME_PKG:-nothing}', which is not a stock launcher this script knows." >&2
         echo "  android                                  = Android's launcher chooser (two launchers tie); pick a default on the TV first" >&2
-        echo "  com.google.android.tungsten.setupwraith  = Google TV's setup wizard; see README, Troubleshooting" >&2
+        echo "  com.google.android.tungsten.setupwraith  = Google TV's setup wizard; see README, \"Google TV\"" >&2
         echo "  anything else                            = another launcher is the default" >&2
         echo "Run again with STOCK_LAUNCHER=<package to disable> or STOCK_LAUNCHER=none." >&2; exit 1
       fi ;;
@@ -140,7 +148,7 @@ case "$HOME_NOW" in
     rollback_home || true
     if [ -n "$HOME_NOW" ]; then
       echo "On Google TV this usually means com.google.android.tungsten.setupwraith also claims Home: add it to" >&2
-      echo "your debloat list (see README, Troubleshooting), apply the list, then run this script again." >&2
+      echo "a list (see README, \"Google TV\"), apply the list, then run this script again." >&2
     fi
     exit 1 ;;
 esac

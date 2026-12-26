@@ -6,7 +6,9 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -81,18 +83,7 @@ public final class LauncherSettingsActivity extends Activity {
             refresh();
         });
         advancedChoice = findViewById(R.id.advancedChoice);
-        advancedChoice.setOnClickListener(v -> {
-            if (advancedEffects) {
-                setAdvanced(false);
-            } else {
-                new AlertDialog.Builder(this)
-                        .setTitle(R.string.advanced_effects)
-                        .setMessage(R.string.advanced_effects_warning)
-                        .setPositiveButton(R.string.enable, (dialog, which) -> setAdvanced(true))
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .show();
-            }
-        });
+        advancedChoice.setOnClickListener(v -> setAdvanced(!advancedEffects));   // what it costs stands under it
         followThemeChoice = findViewById(R.id.followThemeChoice);
         followThemeChoice.setOnClickListener(v -> {
             if (!hasOnTvChoices()) return;
@@ -106,6 +97,11 @@ public final class LauncherSettingsActivity extends Activity {
             setResult(RESULT_OK);
             refresh();
         });
+        if (BuildConfig.CONTINUE_CARDS) {
+            View goOn = findViewById(R.id.goOnChoice);
+            goOn.setVisibility(View.VISIBLE);
+            goOn.setOnClickListener(v -> startActivity(new Intent(this, GoOnSetupActivity.class)));
+        }
         findViewById(R.id.defaultHomeChoice).setOnClickListener(v -> {
             Toast.makeText(this, R.string.home_settings_help, Toast.LENGTH_LONG).show();
             open(new Intent(Settings.ACTION_HOME_SETTINGS));
@@ -113,7 +109,14 @@ public final class LauncherSettingsActivity extends Activity {
         findViewById(R.id.tvSettingsChoice).setOnClickListener(v ->
                 open(new Intent(Settings.ACTION_SETTINGS)));
         refresh();
-        columnChoices[Math.max(0, Math.min(columns - 4, 3))].requestFocus();
+        if (config.rows.isEmpty()) columnChoices[Math.max(0, Math.min(columns - 4, 3))].requestFocus();
+        else {
+            // A Home in rows has no columns and no dock to choose for.
+            for (int id : new int[]{R.id.columnsPart, R.id.rowsPart, R.id.columnsLabel, R.id.rowsLabel, R.id.advancedChoice, R.id.advancedHint}) {
+                findViewById(id).setVisibility(View.GONE);
+            }
+            wallpaperChoice.requestFocus();
+        }
     }
 
     private void reverseRow(TextView[] views) {
@@ -206,5 +209,20 @@ public final class LauncherSettingsActivity extends Activity {
         } catch (ActivityNotFoundException | SecurityException e) {
             Toast.makeText(this, R.string.not_available, Toast.LENGTH_LONG).show();
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        WakeStart.settingsOnTop = true;
+        WakeStart.setHomeInFront(this, true);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        WakeStart.settingsOnTop = false;
+        // Left for an input or an app, not back to Home and not into standby.
+        if (!isFinishing() && getSystemService(PowerManager.class).isInteractive()) WakeStart.setHomeInFront(this, false);
     }
 }

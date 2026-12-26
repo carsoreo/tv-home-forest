@@ -14,6 +14,18 @@
         android:layout_height="match_parent"
         android:importantForAccessibility="no" />
 
+    <!-- Lava lamp from a theme's drift_colors; gone without them. Only as large as the lamp, between the top
+         buttons and the dock and left of the text, so a frame repaints that part and not the screen. -->
+    <com.gathin.tvhome.DriftView
+        android:id="@+id/drift"
+        android:layout_width="360dp"
+        android:layout_height="235dp"
+        android:layout_gravity="top|left"
+        android:layout_marginTop="107dp"
+        android:layout_marginLeft="40dp"
+        android:visibility="gone"
+        android:importantForAccessibility="no" />
+
     <!-- Cinematic top shelf (cinematic_home): the focused dock app's artwork, a few pixels across and
          stretched over the screen, which softens it like a blur without the cost of one. Hidden otherwise. -->
     <ImageView
@@ -59,7 +71,7 @@
                 android:singleLine="true"
                 android:textColor="#B3FFFFFF"
                 android:textSize="12sp"
-                android:fontFamily="@font/outfit_medium"
+                android:fontFamily="@font/forest_inter_regular"
                 android:letterSpacing="0.22"
                 android:textAllCaps="true" />
 
@@ -78,7 +90,7 @@
             android:singleLine="true"
             android:textColor="#FFFFFFFF"
             android:textSize="34sp"
-            android:fontFamily="@font/outfit_light"
+            android:fontFamily="@font/forest_inter_light"
             android:letterSpacing="-0.01"
             android:includeFontPadding="false" />
 
@@ -90,7 +102,7 @@
             android:singleLine="true"
             android:textColor="#99FFFFFF"
             android:textSize="12sp"
-            android:fontFamily="@font/outfit_medium"
+            android:fontFamily="@font/forest_inter_regular"
             android:letterSpacing="0.12" />
     </LinearLayout>
 
@@ -122,7 +134,7 @@
             android:gravity="right"
             android:textColor="#FFFFFFFF"
             android:textSize="48sp"
-            android:fontFamily="@font/outfit_light"
+            android:fontFamily="@font/forest_inter_light"
             android:letterSpacing="-0.02"
             android:includeFontPadding="false"
             android:singleLine="true" />
@@ -138,7 +150,7 @@
             android:singleLine="true"
             android:textColor="#B3FFFFFF"
             android:textSize="15sp"
-            android:fontFamily="@font/outfit_light"
+            android:fontFamily="@font/forest_inter_light"
             android:visibility="gone" />
 
         <LinearLayout
@@ -153,6 +165,7 @@
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/page"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
@@ -196,7 +209,7 @@
                         android:ellipsize="end"
                         android:textColor="#E6FFFFFF"
                         android:textSize="17sp"
-                        android:fontFamily="@font/outfit_regular"
+                        android:fontFamily="@font/forest_inter_regular"
                         android:letterSpacing="0.02"
                         android:includeFontPadding="false"
                         android:visibility="gone" />
@@ -212,7 +225,7 @@
                         android:format24Hour="@string/date_format"
                         android:textColor="#A6FFFFFF"
                         android:textSize="14sp"
-                        android:fontFamily="@font/outfit_regular"
+                        android:fontFamily="@font/forest_inter_regular"
                         android:letterSpacing="0.14"
                         android:textAllCaps="true" />
                 </LinearLayout>
@@ -239,7 +252,7 @@
                         android:ellipsize="end"
                         android:textColor="#8CFFFFFF"
                         android:textSize="12sp"
-                        android:fontFamily="@font/outfit_medium"
+                        android:fontFamily="@font/forest_inter_regular"
                         android:letterSpacing="0.22"
                         android:textAllCaps="true" />
 
@@ -256,7 +269,7 @@
                             android:format24Hour="HH:mm"
                             android:textColor="#FFFFFFFF"
                             android:textSize="52sp"
-                            android:fontFamily="@font/outfit_light"
+                            android:fontFamily="@font/forest_inter_light"
                             android:letterSpacing="-0.04"
                             android:includeFontPadding="false" />
 
@@ -271,7 +284,7 @@
                             android:format24Hour=""
                             android:textColor="#B3FFFFFF"
                             android:textSize="15sp"
-                            android:fontFamily="@font/outfit_medium"
+                            android:fontFamily="@font/forest_inter_regular"
                             android:letterSpacing="0.08"
                             android:textAllCaps="true" />
                     </LinearLayout>
@@ -294,10 +307,48 @@
                 android:ellipsize="end"
                 android:textColor="#D9FFFFFF"
                 android:textSize="14sp"
-                android:fontFamily="@font/outfit_medium"
+                android:fontFamily="@font/forest_inter_regular"
                 android:letterSpacing="0.04"
                 android:focusable="false"
                 android:visibility="gone" />
+
+            <!-- A line of your own from a theme's "lines"; gone without one.
+                 shortcut: sits under leftBlock like stats, so the two overlap if both are on; stack them if needed. -->
+            <LinearLayout
+                android:id="@+id/lineBlock"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_below="@id/leftBlock"
+                android:layout_alignStart="@id/leftBlock"
+                android:layout_alignEnd="@id/leftBlock"
+                android:layout_marginTop="14dp"
+                android:orientation="vertical"
+                android:focusable="false"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/lineUpper"
+                    android:gravity="right"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:textColor="#FFF3F1EA"
+                    android:textSize="15sp"
+                    android:fontFamily="@font/forest_inter_regular" />
+
+                <TextView
+                    android:id="@+id/lineLower"
+                    android:gravity="right"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:textColor="#FFB9B7AF"
+                    android:textSize="14sp"
+                    android:fontFamily="@font/forest_inter_regular" />
+            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/topButtons"
@@ -363,6 +414,17 @@
                 android:descendantFocusability="afterDescendants" />
         </FrameLayout>
     </LinearLayout>
+
+    <!-- The last film and game of the box (GoOnRow, docs/continue.md), placed in code between the clock and the dock; gone unless set up. -->
+    <LinearLayout
+        android:id="@+id/goOn"
+        android:layout_width="wrap_content"
+        android:layout_height="68dp"
+        android:layout_gravity="right"
+        android:layout_marginEnd="30dp"
+        android:alpha="0"
+        android:orientation="horizontal"
+        android:visibility="invisible" />
 
     <!-- The single floating glass highlight that springs between tiles. -->
     <com.gathin.tvhome.GlassView

@@ -142,4 +142,14 @@ public class GridNavigationTest {
         }
         return false;
     }
+
+    @Test public void rowsAboveAreWhole() {
+        // 146dp rows, a 164dp dock; 152dp needed for a tile and its ring, 317dp and 370dp of room
+        assertEquals(164, GridNavigation.keptAbove(1, 152, 317, 146, 164));
+        assertEquals(146, GridNavigation.keptAbove(2, 152, 317, 146, 164));
+        assertEquals(146, GridNavigation.keptAbove(9, 152, 370, 146, 164));
+        assertEquals(0, GridNavigation.keptAbove(9, 152, 200, 146, 164));
+        assertEquals(292, GridNavigation.keptAbove(Integer.MAX_VALUE, 152, 450, 146, 146));
+        assertEquals(0, GridNavigation.keptAbove(0, 152, 450, 146, 164));
+    }
 }

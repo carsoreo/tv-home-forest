@@ -34,7 +34,6 @@
     <string name="tv_settings">Ajustes del televisor</string>
     <string name="on">Sí</string>
     <string name="off">No</string>
-    <string name="enable">Activar</string>
     <string name="dock_edit">Editar el dock</string>
     <string name="dock_edit_hint">Elige el hueco del dock que quieres cambiar y pulsa OK. Atrás para terminar.</string>
     <string name="dock_edit_pick_app">Ahora elige la app que quieres poner ahí y pulsa OK. Atrás para elegir otro hueco.</string>
@@ -57,4 +56,11 @@
         <item quantity="other">%1$d aplicaciones</item>
     </plurals>
     <string name="greeting_with_name">%1$s, %2$s</string>
+
+    <!-- The last film and game of the box (GoOnRow, docs/continue.md). -->
+    <string name="go_on">Continuar</string>
+    <string name="go_on_now">En marcha</string>
+    <string name="go_on_paused">En pausa</string>
+    <string name="go_on_starting">Iniciando</string>
+    <string name="go_on_silent">El equipo no responde</string>
 </resources>

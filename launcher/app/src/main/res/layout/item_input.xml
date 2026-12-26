@@ -28,7 +28,7 @@
         android:textColor="@drawable/pill_text"
         android:duplicateParentState="true"
         android:textSize="15sp"
-        android:fontFamily="@font/outfit_medium"
+        android:fontFamily="@font/forest_inter_regular"
         android:singleLine="true" />
 
     <View
@@ -36,7 +36,8 @@
         android:layout_width="7dp"
         android:layout_height="7dp"
         android:layout_marginEnd="8dp"
-        android:background="@drawable/status_dot" />
+        android:background="@drawable/status_dot"
+        android:duplicateParentState="true" />
 
     <TextView
         android:id="@+id/status"
@@ -44,7 +45,6 @@
         android:layout_height="wrap_content"
         android:textColor="@drawable/pill_text_dim"
         android:duplicateParentState="true"
-        android:textSize="11sp"
-        android:fontFamily="@font/outfit"
-        android:letterSpacing="0.04" />
+        android:textSize="13sp"
+        android:fontFamily="@font/forest_inter_regular" />
 </LinearLayout>

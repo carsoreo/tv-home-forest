@@ -364,9 +364,10 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         cardLp.width = w;
         cardLp.height = h;
         card.setLayoutParams(cardLp);
+        fitIconTile(v, h / (DESIGN_H_DP * density));
         View name = v.findViewById(R.id.name);
         ViewGroup.MarginLayoutParams nameLp = (ViewGroup.MarginLayoutParams) name.getLayoutParams();
-        nameLp.width = w;
+        nameLp.width = Math.max(w, inner / dockSize - Math.round(8 * density));   // the whole cell: only one name shows at a time
         nameLp.topMargin = h + Math.round((dockRow ? 7 : 4) * density);
         if (!dockRow) {
             // Compact spacing (COMPACT_ITEM_EXTRA_DP): 4dp item padding and a 20dp name instead of 8dp and 22dp.
@@ -376,6 +377,18 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         }
         name.setLayoutParams(nameLp);
         return new Holder(v, listener, animations, advancedEffects, reducedMotion);
+    }
+
+    /** The icon, its gap and the label of a tile without a banner, on a tile of this share of the design height. */
+    private static void fitIconTile(View item, float scale) {
+        if (scale >= 1f) return;
+        View icon = item.findViewById(R.id.icon);
+        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) icon.getLayoutParams();
+        lp.width = lp.height = Math.round(lp.width * scale);
+        lp.bottomMargin = Math.round(lp.bottomMargin * scale);
+        icon.setLayoutParams(lp);
+        View label = item.findViewById(R.id.label);
+        label.setPaddingRelative(label.getPaddingStart(), 0, label.getPaddingEnd(), Math.round(label.getPaddingBottom() * scale));
     }
 
     @Override
@@ -424,18 +437,24 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         }
         h.card.setOnClickListener(v -> launch(e));
         h.card.setOnLongClickListener(v -> {
-            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + e.pkg));
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            try {
-                ctx.startActivity(i);
-            } catch (ActivityNotFoundException ignored) {
-            }
+            h.press(false);   // OK is let go in another window
+            openDetails(e);
             return true;
         });
     }
 
+    /** Android's own page about the tile's app. */
+    void openDetails(Entry e) {
+        Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + e.pkg));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            ctx.startActivity(i);
+        } catch (ActivityNotFoundException ignored) {
+        }
+    }
+
     /** Opens the tile's activity by explicit component, with no extras: a card can name nothing else. */
-    private void launch(Entry e) {
+    void launch(Entry e) {
         if (e.kind == Entry.HOME_SETTINGS) {
             ctx.startActivity(new Intent(ctx, HomeSettingsActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -470,6 +489,9 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     }
 
     int appCount() { return items.size(); }
+
+    /** The tiles in their order, for a Home in rows. */
+    List<Entry> entries() { return Collections.unmodifiableList(items); }
 
     boolean isLibraryAt(int position) { return showLibrary && position == items.size(); }
 
@@ -640,6 +662,14 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         final boolean advancedEffects;
         final boolean reducedMotion;
 
+        /** The focused tile gives way inside its ring while OK is held down. */
+        void press(boolean down) {
+            if (!animations || reducedMotion || !card.isFocused()) return;
+            float scale = (advancedEffects ? 1.12f : FOCUS_SCALE) * (down ? Press.SCALE : 1f);
+            card.animate().scaleX(scale).scaleY(scale).setDuration(down ? Press.DOWN_MS : Press.UP_MS)
+                    .setInterpolator(new DecelerateInterpolator(2f)).start();
+        }
+
         Holder(View v, TileListener listener, boolean animations, boolean advancedEffects,
                boolean reducedMotion) {
             super(v);
@@ -664,6 +694,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             card.setClipToOutline(true);
 
             card.setOnKeyListener((view, keyCode, event) -> {
+                if (Press.isOk(keyCode) && event.getRepeatCount() == 0) press(event.getAction() == KeyEvent.ACTION_DOWN);
                 if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
                 if (keyCode != KeyEvent.KEYCODE_DPAD_UP && keyCode != KeyEvent.KEYCODE_DPAD_DOWN
                         && keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
@@ -702,8 +733,9 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                     view.animate().scaleX(s).scaleY(s)
                             .translationY(focused && advancedEffects ? -4f * density : 0f)
                             .translationZ(focused && advancedEffects ? 8f * density : 0f)
-                            .setDuration(advancedEffects ? (focused ? 220 : 170) : (focused ? 260 : 180))
-                            .setInterpolator(new OvershootInterpolator(focused ? (advancedEffects ? 0.7f : 1.6f) : 0f))
+                            .setDuration(advancedEffects ? (focused ? 220 : 170) : (focused ? 150 : 120))
+                            .setInterpolator(advancedEffects ? new OvershootInterpolator(focused ? 0.7f : 0f)
+                                    : new DecelerateInterpolator(2f))
                             .withLayer().start();
                     if (advancedEffects) {
                         banner.animate().scaleX(focused ? 1.035f : 1f).scaleY(focused ? 1.035f : 1f)
@@ -711,7 +743,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                     }
                     name.animate().alpha(focused ? 1f : 0f)
                             .translationY(focused ? density * 4f : -density * 6f)
-                            .setDuration(220).start();
+                            .setDuration(150).setInterpolator(new DecelerateInterpolator(2f)).start();
                 }
                 int pos = getBindingAdapterPosition();
                 if (focused && listener != null && pos != RecyclerView.NO_POSITION) {

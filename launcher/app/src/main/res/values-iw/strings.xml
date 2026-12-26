@@ -38,7 +38,6 @@
     <string name="tv_settings">הגדרות מערכת הטלוויזיה</string>
     <string name="on">פעיל</string>
     <string name="off">כבוי</string>
-    <string name="enable">הפעלה</string>
     <string name="input_key_service_description">פותח את בורר הכניסות בלחיצה על כפתור הכניסות בשלט.</string>
     <string name="home_key_name">כפתור הבית</string>
     <string name="home_key_description">גורם לכפתור הבית בשלט לפתוח את מסך הבית הזה.</string>
@@ -103,4 +102,23 @@
     <string name="race_live">%1$s · בשידור חי</string>
     <string name="race_finished">הדגל המשובץ</string>
     <string name="last_opened">נפתח לאחרונה %1$s</string>
+
+    <!-- The last film and game of the box (GoOnRow, docs/continue.md). -->
+    <string name="go_on">המשך</string>
+    <string name="go_on_now">פועל עכשיו</string>
+    <string name="go_on_paused">מושהה</string>
+    <string name="go_on_starting">מתחיל</string>
+    <string name="go_on_silent">המכשיר אינו עונה</string>
+    <string name="go_on_address">כתובת המכשיר</string>
+    <string name="go_on_code">קוד</string>
+    <string name="go_on_show_code">הצגת קוד במכשיר</string>
+    <string name="go_on_code_shown">הקוד מוצג במסך של המכשיר</string>
+    <string name="go_on_input">כניסה</string>
+    <string name="go_on_no_input">ללא מעבר</string>
+    <string name="go_on_connect">חיבור</string>
+    <string name="go_on_turn_off">כיבוי</string>
+    <string name="go_on_connected">מחובר</string>
+    <string name="go_on_wrong_address">יש להזין כתובת כמו 192.168.1.20</string>
+    <string name="go_on_choose_input">יש לבחור כניסה</string>
+    <string name="go_on_old">גרסת השלט במכשיר ישנה מדי</string>
 </resources>

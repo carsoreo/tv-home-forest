@@ -1,9 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.TvHome" parent="android:Theme.Material.NoActionBar.Fullscreen">
-        <item name="android:windowBackground">@android:color/black</item>
-        <item name="android:colorBackground">@android:color/black</item>
+        <!-- The Forest bloom background, so Home does not start with a black flash. -->
+        <item name="android:windowBackground">#FF0F261F</item>
+        <item name="android:colorBackground">#FF0F261F</item>
         <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:alertDialogTheme">@style/Dialog</item>
+    </style>
+
+    <!-- The wallpaper list of Launcher settings, in the look of the menus. -->
+    <style name="Dialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/glass_panel</item>
+        <item name="android:colorAccent">#FF5FD39A</item>
+        <item name="android:textColorPrimary">#FFF3F1EA</item>
+        <item name="android:textColorAlertDialogListItem">#FFF3F1EA</item>
+        <item name="android:fontFamily">@font/forest_inter_regular</item>
+        <item name="android:windowTitleStyle">@style/DialogTitle</item>
+        <item name="android:buttonBarButtonStyle">@style/DialogButton</item>
+        <item name="android:listViewStyle">@style/DialogList</item>
+    </style>
+    <style name="DialogTitle" parent="android:TextAppearance.Material.DialogWindowTitle">
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">#FFF3F1EA</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:fontFamily">@font/forest_inter_regular</item>
+    </style>
+    <style name="DialogButton" parent="android:Widget.Material.Button.Borderless">
+        <item name="android:layout_marginStart">10dp</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:minHeight">42dp</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
+        <item name="android:background">@drawable/pill_bg</item>
+        <item name="android:textColor">#FFF3F1EA</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">@font/forest_inter_regular</item>
+    </style>
+    <style name="DialogList" parent="android:Widget.Material.ListView">
+        <item name="android:listSelector">@drawable/input_row_bg</item>
+        <item name="android:paddingStart">6dp</item>
+        <item name="android:paddingEnd">6dp</item>
+        <item name="android:scrollbarStyle">outsideOverlay</item>
     </style>
 
     <!-- Frosted pill, tvOS style. -->
@@ -17,8 +55,7 @@
         <item name="android:background">@drawable/pill_bg</item>
         <item name="android:textColor">@drawable/pill_text</item>
         <item name="android:textSize">15sp</item>
-        <item name="android:fontFamily">@font/outfit_medium</item>
-        <item name="android:letterSpacing">0.01</item>
+        <item name="android:fontFamily">@font/forest_inter_regular</item>
         <item name="android:drawablePadding">9dp</item>
         <item name="android:drawableTint">@drawable/pill_text</item>
         <item name="android:focusable">true</item>
@@ -42,8 +79,10 @@
         <item name="android:paddingStart">18dp</item>
         <item name="android:paddingEnd">18dp</item>
         <item name="android:background">@drawable/settings_choice_bg</item>
-        <item name="android:textColor">#FFFFFFFF</item>
+        <item name="android:stateListAnimator">@animator/press</item>
+        <item name="android:textColor">#FFF3F1EA</item>
         <item name="android:textSize">18sp</item>
+        <item name="android:fontFamily">@font/forest_inter_regular</item>
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
     </style>

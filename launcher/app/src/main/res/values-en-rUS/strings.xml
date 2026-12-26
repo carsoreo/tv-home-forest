@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Wednesday, December 23; the other languages, and English elsewhere, put the day first -->
+    <string name="date_format">EEEE, MMMM d</string>
+    <string name="date_format_home">EEEE, MMMM d</string>
+</resources>

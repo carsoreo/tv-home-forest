@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merged in with CONTINUE_CARDS=1 build-and-install.sh only: without it the launcher has no internet access. See docs/continue.md. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application android:networkSecurityConfig="@xml/network_security_config">
+        <!-- The TV's settings app and the adb shell hold WRITE_SECURE_SETTINGS, other apps do not; the launcher opens its own. -->
+        <activity
+            android:name=".GoOnSetupActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:excludeFromRecents="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS"
+            android:screenOrientation="landscape"
+            android:windowSoftInputMode="stateHidden|adjustPan" />
+    </application>
+</manifest>

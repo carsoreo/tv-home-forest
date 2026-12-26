@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A card of GoOnRow: a picture from the box, what it is, and where it was left. Wider and higher with the TV's large text. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="354dp"
+    android:layout_height="match_parent"
+    android:layout_marginEnd="10dp"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:padding="7dp"
+    android:background="@drawable/go_on_bg"
+    android:focusable="true"
+    android:clickable="true"
+    android:visibility="gone">
+
+    <ImageView
+        android:id="@+id/goOnPicture"
+        android:layout_width="96dp"
+        android:layout_height="54dp"
+        android:background="@drawable/go_on_picture_bg"
+        android:clipToOutline="true"
+        android:contentDescription="@null" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="9dp"
+        android:duplicateParentState="true"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/goOnName"
+            android:marqueeRepeatLimit="1"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:textColor="#FFF3F1EA"
+            android:textSize="21sp"
+            android:includeFontPadding="false"
+            android:fontFamily="@font/forest_inter_regular" />
+
+        <TextView
+            android:id="@+id/goOnUnder"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:duplicateParentState="true"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:textColor="@drawable/go_on_under"
+            android:textSize="18sp"
+            android:includeFontPadding="false"
+            android:fontFamily="@font/forest_inter_regular" />
+    </LinearLayout>
+</LinearLayout>

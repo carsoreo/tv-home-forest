@@ -1,0 +1,18 @@
+{
+  "background_color": "#0F261F",
+  "wallpaper": false,
+  "drift_colors": ["#FF616B", "#FAED8F"],
+  "rows": [
+    { "name": "Now", "tiles": [
+      "continue",
+      { "name": "HDMI 1", "icon": "input", "color": "#FF616B", "input": 1 },
+      { "name": "HDMI 2", "icon": "input", "color": "#FAED8F", "input": 2 },
+      "live_tv"
+    ] },
+    { "name": "Watch", "tiles": [
+      "com.google.android.youtube.tv", "com.netflix.ninja", "com.amazon.amazonvideo.livingroom", "com.disney.disneyplus",
+      "com.apple.atve.androidtv.appletv", "org.xbmc.kodi", "com.plexapp.android", "org.videolan.vlc", "com.spotify.tv.android"
+    ] },
+    { "name": "More", "tiles": ["*"] }
+  ]
+}

@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Scrolls with large text only. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FF0F1110"
+    android:fadingEdgeLength="72dp"
+    android:requiresFadingEdge="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="40dp"
+        android:paddingEnd="40dp"
+        android:paddingTop="38dp"
+        android:paddingBottom="34dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/go_on"
+            android:textColor="#FFF3F1EA"
+            android:fontFamily="@font/forest_inter_regular"
+            android:textSize="34sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:text="@string/go_on_address"
+            android:textColor="#FFF3F1EA"
+            android:fontFamily="@font/forest_inter_regular"
+            android:textSize="20sp" />
+
+        <EditText
+            android:id="@+id/goOnAddress"
+            android:layout_width="435dp"
+            android:layout_height="52dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/go_on_field_bg"
+            android:fontFamily="@font/forest_inter_regular"
+            android:hint="192.168.1.20:8096"
+            android:imeOptions="flagNoExtractUi|actionNext"
+            android:importantForAutofill="no"
+            android:inputType="textUri"
+            android:maxLines="1"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:textColor="#FFF3F1EA"
+            android:textColorHint="#FF9A9E9C"
+            android:textSize="18sp"
+            tools:ignore="LabelFor" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:text="@string/go_on_code"
+            android:textColor="#FFF3F1EA"
+            android:fontFamily="@font/forest_inter_regular"
+            android:textSize="20sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/goOnCode"
+                android:layout_width="212dp"
+                android:layout_height="52dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/go_on_field_bg"
+                android:fontFamily="@font/forest_inter_regular"
+                android:hint="00000000"
+                android:imeOptions="flagNoExtractUi|actionNext"
+                android:importantForAutofill="no"
+                android:inputType="number"
+                android:maxLength="8"
+                android:maxLines="1"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp"
+                android:textColor="#FFF3F1EA"
+                android:textColorHint="#FF9A9E9C"
+                android:textSize="18sp"
+                tools:ignore="LabelFor" />
+
+            <TextView
+                android:id="@+id/goOnShowCode"
+                style="@style/SettingsRow"
+                android:layout_width="wrap_content"
+                android:text="@string/go_on_show_code" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:text="@string/go_on_input"
+            android:textColor="#FFF3F1EA"
+            android:fontFamily="@font/forest_inter_regular"
+            android:textSize="20sp" />
+
+        <LinearLayout
+            android:id="@+id/goOnInputs"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/goOnConnect"
+                style="@style/SettingsRow"
+                android:layout_width="wrap_content"
+                android:layout_marginEnd="10dp"
+                android:text="@string/go_on_connect" />
+
+            <TextView
+                android:id="@+id/goOnTurnOff"
+                style="@style/SettingsRow"
+                android:layout_width="wrap_content"
+                android:layout_marginEnd="10dp"
+                android:text="@string/go_on_turn_off" />
+
+            <TextView
+                android:id="@+id/goOnSaid"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:accessibilityLiveRegion="polite"
+                android:textColor="#FF5FD39A"
+                android:fontFamily="@font/forest_inter_regular"
+                android:textSize="18sp" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

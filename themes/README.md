@@ -17,6 +17,7 @@ powershell -ExecutionPolicy Bypass -File tools\theme.ps1 -TvHost 192.168.1.50 th
 | `default/` | The built-in look written out as JSON, as a starting point for your own |
 | `aurora/` | A dark aurora wallpaper (teal and violet on navy, darker at the bottom) with a matching background colour |
 | `dussehra/` | Festive skin for Dussehra (ends 21 Oct 2026): a marigold toran, a faint gold rangoli, a diya for Wi-Fi, a bell for Inputs, a marigold for Settings and a petal shower |
+| `forest-bloom/` | Home in rows on deep green, with a slow lava lamp in coral and yellow. Without its `rows` it is the dock and the grid in the same colours |
 | `six-columns/` | Six smaller tiles per row and one grid row visible under the dock |
 
 ## Keys
@@ -37,7 +38,7 @@ is ignored, and a file that doesn't parse is ignored as a whole, so a theme can 
 | `input_action` | string | Action sent with an HDMI/AV row's channel URI when nothing handles the standard `VIEW` (XGIMI: `com.xgimi.action.hdmiPlayer`) |
 | `columns` | 1 to 8 | Tiles per row; tiles shrink to fit from 5 up |
 | `rows_below_dock` | 0 to 3 | Grid rows left visible under the dock; tiles shrink if the dock, its title and that many rows would not fit the screen height |
-| `dock_title` | bool | The focused dock app's name in large type above the dock (`true`); `false` keeps only the glow |
+| `dock_title` | bool | The focused dock app's name in large type above the dock (`true`); `false` leaves it out |
 | `dock_row` | bool | The dock as its own row with a band (`true`); `false` makes the dock apps the first tiles of one plain grid |
 | `reorder_button` | bool | A reorder button in the top bar (`false` by default); reordering is always in the Settings button's long-press menu |
 | `app_library` | bool | An App library pill after the last Home row: every installed app, add one to Home or take it off (`false` by default). The choices stay on the TV when a theme is pushed or reset; see [docs/app-library.md](../docs/app-library.md) |
@@ -47,7 +48,7 @@ is ignored, and a file that doesn't parse is ignored as a whole, so a theme can 
 | `reduced_motion` | bool | Calmer motion for weak GPUs: stiff highlight spring, no tile overshoot, short fades, no entrance replay |
 | `vpn_app` | string | App the network pill opens when a VPN is configured; also shows a red "VPN off" badge while no VPN is up |
 | `animations` | bool | Basic focus, glass, title and tile entrance motion; true by default |
-| `advanced_effects` | bool | Optional lifted tile, icon zoom, smooth ambient colour and app opening effects; false by default |
+| `advanced_effects` | bool | Optional lifted tile, icon zoom and app opening effects; false by default |
 | `show_home_settings_shortcut` | bool | Keep the optional Default-home tile visible when the TV has a home picker; false by default |
 | `show_stats` | bool | One line under the clock with CPU, free memory and free storage. Off unless set |
 | `background_color` | `#RRGGBB` | Colour behind everything; black by default |
@@ -64,7 +65,55 @@ is ignored, and a file that doesn't parse is ignored as a whole, so a theme can 
 | `input_key_keycodes` | list of keycodes | More remote buttons that open the input switcher, for `InputKeyService` (`KEYCODE_TV` and `KEYCODE_TV_INPUT` always do) |
 | `app_keys` | list of strings | Remote buttons that open an app, as `"190:com.google.android.youtube.tv"` or `"KEYCODE_BUTTON_3:com.google.android.youtube.tv"`, for `InputKeyService` or `HomeKeyService` |
 | `race_calendar` | list of races | F1 race-weekend mode: from 12 hours before a weekend's first session until 4 hours after the race starts, a panel under the clock shows the next session with a countdown (or the live one) and the weekend's session times in the TV's time zone. Write it with `tools/race_calendar.py <theme folder>`, which fetches the season from the free Jolpica API; the launcher itself never goes online |
+| `rows` | list of rows | Home in rows of four tiles, in place of the dock and the grid; see below |
+| `drift_colors` | list of `#RRGGBB` | A slow lava lamp above the dock: the first colour is for the big blobs, the second for the small ones. Off unless set |
+| `lines` | list of `"label\|name\|text"` | A line of your own under the clock: one of the list each day, starting over at the end; with one entry it is the same every day. Off unless set; see below |
 | `cinematic_home` | bool | Cinematic top shelf: the focused dock app's artwork, softened, fills the top of the screen in its colour, with a larger name, "Last opened" (apps opened from Home), dock position dots, a focus glow in the app's colour and a translucent dock band; off by default |
+
+## A line of your own
+
+`lines` puts two rows under the clock: label and name in the upper one, the text in the lower one.
+
+```json
+{ "lines": ["Tonight|Movie night|Popcorn at eight"] }
+```
+
+With several entries each day shows one: number *days since 1 January 1970* modulo *how many there are*. A list of seven comes round
+every week. With fewer than three parts, the first goes into the upper row and the second into the lower one. The rows sit where
+`show_stats` puts its line, so use one of the two.
+
+## Home in rows
+
+With `rows`, Home is a stage and rows under it: the name of what has the focus in large type beside the lava lamp, and four tiles across with
+a slice of the fifth. Up and Down change the row, Left and Right the tile; each row remembers its tile. Back goes to the first tile,
+and so does the Home button; out of an app or an input it comes back to the tile that opened it, and a second press goes to the first.
+
+```json
+{
+  "rows": [
+    { "name": "Now", "tiles": [
+      "continue",
+      { "name": "Console", "line": "Games on HDMI 2", "icon": "game", "color": "#FF616B", "input": 2 },
+      "live_tv"
+    ] },
+    { "name": "Watch", "tiles": ["com.google.android.youtube.tv", "com.netflix.ninja"] },
+    { "name": "More", "tiles": ["*"] }
+  ]
+}
+```
+
+| In `tiles` | Stands for |
+|---|---|
+| a package name | That app; left out while it is not installed. `hidden_apps` and `app_labels` hold here too |
+| `"*"` | Every app that no row names |
+| `"live_tv"` | The Live TV app (`live_tv_package`), also when it is among `hidden_apps` |
+| `"continue"` | The last film and game of a Batocera box, only in a launcher built with them: [docs/continue.md](../docs/continue.md) |
+| `{ ... }` | A tile of your own for an input: `name` and `input`, an HDMI number or the input's name. `line` is shown under the name on the stage, `icon` is `game`, `film`, `tv` or `input`, `color` the tile's colour. `box`: see [docs/continue.md](../docs/continue.md) |
+
+- A row with nothing in it is not shown. Without a row for `"*"` the other apps are not either
+- `lines` stands under the clock, `drift_colors` is the lamp on the stage, `background_color`, `wallpaper`, `sky_intensity`, `animations` and
+  `reduced_motion` work as always. What is about the dock and the grid does not: `dock_apps`, `columns`, `rows_below_dock`, reordering, `app_library`,
+  `cinematic_home`, `festival`, `race_calendar`, `show_stats`
 
 ## Wallpapers
 
@@ -98,8 +147,7 @@ default, press Follow theme, or push a theme again.
 
 ## Reduced motion
 
-`"reduced_motion": true` keeps the look but calms the movement: the highlight spring is stiff instead
-of bouncing, tiles zoom without overshoot, fades are shorter, and Home does not replay the tile
+`"reduced_motion": true` keeps the look but calms the movement: the highlight spring is stiffer, tiles zoom without overshoot, fades are shorter, and Home does not replay the tile
 entrance when you come back to it. Use it on TVs whose GPU cannot keep up; a MediaTek MT5895 on
 Android 10 is the known case. The default, `false`, keeps the normal motion.
 

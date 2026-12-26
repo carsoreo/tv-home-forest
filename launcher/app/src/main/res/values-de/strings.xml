@@ -37,7 +37,6 @@
     <string name="tv_settings">TV-Systemeinstellungen</string>
     <string name="on">Ein</string>
     <string name="off">Aus</string>
-    <string name="enable">Aktivieren</string>
     <string name="dock_edit">Dock bearbeiten</string>
     <string name="dock_edit_hint">Wähle den Dock-Platz, den du ändern willst, und drücke OK. Zurück zum Beenden.</string>
     <string name="dock_edit_pick_app">Wähle jetzt die App für diesen Platz und drücke OK. Zurück, um einen anderen Platz zu wählen.</string>
@@ -60,4 +59,11 @@
         <item quantity="other">%1$d Apps</item>
     </plurals>
     <string name="greeting_with_name">%1$s, %2$s</string>
+
+    <!-- The last film and game of the box (GoOnRow, docs/continue.md). -->
+    <string name="go_on">Weiter</string>
+    <string name="go_on_now">Läuft gerade</string>
+    <string name="go_on_paused">Pause</string>
+    <string name="go_on_starting">Startet</string>
+    <string name="go_on_silent">Die Box antwortet nicht</string>
 </resources>

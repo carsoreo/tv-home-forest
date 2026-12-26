@@ -32,6 +32,8 @@ import java.util.Map;
 final class Config {
     private static final String TAG = "TvHome.Config";
     static final String FILE_NAME = "config.json";
+    /** A line for each day of a year is some 60 KB by itself. */
+    private static final int LARGEST = 256 * 1024;
     static final String WALLPAPER_NAME = "wallpaper.jpg";
     static final String SETTINGS_NAME = "launcher_settings";
     static final String ROWS_BELOW_DOCK_KEY = "rows_below_dock";
@@ -104,6 +106,12 @@ final class Config {
     final List<RaceWeekend.Race> raceCalendar;
     /** Cinematic top shelf (config.xml, cinematic_home): the focused dock app's artwork behind a larger shelf. */
     final boolean cinematicHome;
+    /** A theme's drift_colors, "#RRGGBB": a slow lava lamp on Home (DriftView); empty for none. */
+    final List<String> driftColors;
+    /** A theme's lines, "label|name|text": one shown per day under the clock (OwnLine); empty for none. */
+    final List<String> lines;
+    /** A theme's rows: Home in rows (RowsHome) in place of the dock and the grid; empty for those. */
+    final List<Rows.Row> rows;
 
     private Config(List<String> dockApps, boolean fillDock, List<String> hiddenApps, String liveTvPackage,
                    String liveTvAction, Map<String, String> launchActions, Map<String, String> appLabels,
@@ -114,7 +122,11 @@ final class Config {
                    int[] settingsKeycodes, boolean settingsKeyPanel, boolean wallpaperEnabled, File wallpaper, List<File> wallpapers,
                    int wallpaperRotationMinutes, int wallpaperDim, boolean overlayApplied,
                    Festival festival, int[] inputKeycodes, List<String> appKeys,
-                   List<RaceWeekend.Race> raceCalendar, boolean cinematicHome) {
+                   List<RaceWeekend.Race> raceCalendar, boolean cinematicHome, List<String> driftColors, List<String> lines,
+                   List<Rows.Row> rows) {
+        this.driftColors = Collections.unmodifiableList(driftColors);
+        this.lines = Collections.unmodifiableList(lines);
+        this.rows = Collections.unmodifiableList(rows);
         this.inputKeycodes = inputKeycodes;
         this.appKeys = Collections.unmodifiableList(appKeys);
         this.dockApps = Collections.unmodifiableList(dockApps);
@@ -291,7 +303,10 @@ final class Config {
                 shamsi, greetingName, moduleCards, reducedMotion, dockTitle, dockRow, reorderButton, vpn, homeSettings, showStats, library, background,
                 Math.max(0, Math.min(100, skyIntensity)), settingsKeycodes, settingsKeyPanel, wallpaperEnabled, wallpaper,
                 wallpapers, rotationMinutes, wallpaperDim, applied,
-                festival, inputKeycodes, appKeys, json == null ? Collections.emptyList() : raceCalendar(json), cinematic);
+                festival, inputKeycodes, appKeys, json == null ? Collections.emptyList() : raceCalendar(json), cinematic,
+                json == null ? Collections.emptyList() : stringList(json, "drift_colors", Collections.emptyList()),
+                json == null ? Collections.emptyList() : stringList(json, "lines", Collections.emptyList()),
+                json == null ? Collections.emptyList() : Rows.parse(json.optJSONArray("rows")));
     }
 
     /**
@@ -361,8 +376,8 @@ final class Config {
     /** Reads and parses the overlay; any problem means "no overlay", never a crash on the home screen. */
     private static JSONObject read(File file) {
         if (file == null || !file.isFile()) return null;
-        if (file.length() > 64 * 1024) {
-            Log.w(TAG, "ignoring " + file + ": larger than 64 KB");
+        if (file.length() > LARGEST) {
+            Log.w(TAG, "ignoring " + file + ": larger than " + LARGEST / 1024 + " KB");
             return null;
         }
         try (InputStream in = new FileInputStream(file)) {

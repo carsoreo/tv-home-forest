@@ -19,7 +19,7 @@ public class ClockDream extends DreamService {
 
     private static final long MOVE_MS = 60_000L;
     /** Deep, low-brightness glow colours; the glow is drawn at partial alpha on black. */
-    private static final int[] PALETTE = {0xFF2B5CFF, 0xFF00A39A, 0xFF8A3FFC, 0xFFE0661B, 0xFFD6336C};
+    private static final int[] PALETTE = {0xFF2FA866, 0xFF1F7F6B, 0xFF6B8F3A, 0xFF187542};
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Random random = new Random();

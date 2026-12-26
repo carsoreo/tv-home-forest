@@ -11,6 +11,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.ChangedPackages;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -39,6 +40,7 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.SpannableString;
@@ -54,6 +56,7 @@ import android.view.SoundEffectConstants;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.animation.AnimationUtils;
+import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LayoutAnimationController;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -94,6 +97,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Tiles per row and dock slots (res/values/config.xml, columns). Set in onCreate. */
     static int COLUMNS = 4;
     private boolean rtlAppGrid;
+    /** Room under a tile that scrolls in: activity_main.xml's bottom padding of the grid. */
+    private static final float GRID_BOTTOM_DP = 40f;
+    /** The lava lamp's size and place in activity_main.xml. */
+    private static final float DRIFT_W_DP = 360f, DRIFT_H_DP = 235f, DRIFT_TOP_DP = 107f;
     private static final long MINUTE_MS = 60_000L;
     private static final long STATS_MS = 10_000L;
     /**
@@ -129,13 +136,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** The focus glow's colour while the cinematic shelf tints it, 0 for plain white glass. */
     private int glassAccent;
     private int ambientColor = -1;
+    /** Whether the glow is on screen at all; while its view is gone nothing about it is animated or computed. */
+    private boolean glow;
+    private static final DecelerateInterpolator EASE_OUT = new DecelerateInterpolator(2f);
+    /** The highlight's spring settles in about the same time, so ring, rows, name and lamp arrive together. */
+    private static final int MOVE_MS = 180;
     private ValueAnimator ambientAnimator;
     private boolean heroShown;
     private boolean animations;
     private boolean advancedEffects;
     private TextView greeting;
     private View clockBlock;
-    private View btnInputs;
+    private View btnInputs, btnSettings;
     private TextView btnWifi;
     private TextView shamsiDate;
     private TextView stats;
@@ -149,7 +161,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private String greetingName = "";
     /** Optional time-of-day backdrop (config.xml, sky_intensity); 0 keeps it hidden. */
     private SkyView sky;
+    /** A theme's drift_colors: a lava lamp on Home while it is resumed (DriftView). */
+    private DriftView drift;
+    /** A theme's lines and the two rows under the clock that show today's. */
+    private List<String> ownLines;
+    private View lineBlock;
+    private TextView lineUpper, lineLower;
     private String vpnApp;
+    /** The last film and game of a box beside the TV; null in the usual build, see build.gradle. */
+    private GoOnRow goOn;
+    /** Home in rows, from a theme's "rows"; null for the dock and the grid. Most of what is above is not there then. */
+    private RowsHome rowsHome;
+    /** The same question to the box, for the cards of rowsHome. */
+    private GoOnAsk goOnAsk;
+    /** Where the name above the dock begins. */
+    private float heroTop;
     private SpringAnimation springX, springY;
     private float glassTargetX, glassTargetY;
     // How far the grid has scrolled the glass. springY works without it, in grid content space, so a
@@ -232,6 +258,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         @Override
         public void onInputAdded(String inputId) {
             updateInputsButton();
+            if (goOn != null) goOn.ask.inputAdded();
+            if (goOnAsk != null && rowsHome.takesCards()) goOnAsk.inputAdded();
         }
 
         @Override
@@ -258,6 +286,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // Updates send REMOVED followed by ADDED; keep the tile until the new APK is ready.
             if (Intent.ACTION_PACKAGE_REMOVED.equals(intent.getAction())
                     && intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return;
+            if (stopped) {
+                rebuildOnResume = true;
+                return;
+            }
             reloadApps(false);
             if (appLibrary != null) appLibrary.refresh();
         }
@@ -278,6 +310,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             updateWifiLabel();
             sky.update();
             wallpaperPlayer.update();
+            grid.post(MainActivity.this::placeGoOn);    // a line under the clock may have come or gone
             handler.postDelayed(this, MINUTE_MS);
         }
     };
@@ -313,12 +346,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         wallpaperPlayer = new WallpaperPlayer(this, root, cfg);
         sky = findViewById(R.id.sky);
         sky.setIntensity(cfg.skyIntensity);
+        drift = findViewById(R.id.drift);
+        drift.setColors(cfg.driftColors);
+        ownLines = cfg.lines;
+        lineBlock = findViewById(R.id.lineBlock);
+        lineUpper = findViewById(R.id.lineUpper);
+        lineLower = findViewById(R.id.lineLower);
         glass = findViewById(R.id.glass);
         if (festive) glass.setAccent(festival.accentColor());
         ambient = findViewById(R.id.ambient);
         // The glow is one bitmap, so its alpha can be applied while drawing it. Otherwise every frame of
         // a fade renders it into a full-screen offscreen buffer first.
         ambient.forceHasOverlappingRendering(false);
+        // This build has no blurred glow in the app's colour: it takes the crispness off the background and the lava lamp.
+        ambient.setVisibility(View.GONE);
+        glow = ambient.getVisibility() == View.VISIBLE;
         heroName = findViewById(R.id.heroName);
         hero = findViewById(R.id.hero);
         // The hero is now a group (name, and the cinematic lines): without this every fade of the default
@@ -371,8 +413,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
              * padding only pushes the dock down the screen: grid rows scroll up into it. With the stock rule,
              * Up into a row above the padding dragged that row down to the padding line, cut it off at the
              * bottom of the screen and could scroll the focused tile out entirely, dropping focus into the
-             * top bar. Grid tiles now scroll just enough to show the rect between the grid's top edge and its
-             * bottom; dock tiles are left to onTileFocused, which parks the dock row on the padding line.
+             * top bar. Grid tiles now scroll to show the rect between the grid's top edge and its bottom, with
+             * whole rows above it; dock tiles are left to onTileFocused, which parks the dock row on the padding line.
              */
             @Override
             public boolean requestChildRectangleOnScreen(@NonNull RecyclerView parent, @NonNull View child,
@@ -381,17 +423,22 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 if (dockRow && getPosition(child) < COLUMNS) return false;
                 int top = child.getTop() + rect.top;
                 int bottom = top + rect.height();
-                // A row already fully on screen stays put, even inside the bottom padding (the last row
+                // A row already fully on screen stays put, even close to the bottom (the last row
                 // rows_below_dock leaves visible ends there; nudging it up was the bug). A row that has to scroll
-                // in still stops at the padding line, clear of the screen edge, as before.
-                int limitBottom = getHeight() - getPaddingBottom();
+                // in stops clear of the screen edge.
                 int dy;
                 if (top < 0) dy = top;
                 else if (bottom <= getHeight()) dy = 0;
-                else dy = Math.min(top, bottom - limitBottom);
+                else {
+                    int row = getPosition(child) / COLUMNS;
+                    int firstRow = child.getHeight() + (dockRow ? (int) (AppAdapter.DOCK_EXTRA_DP * density) : 0);
+                    int kept = GridNavigation.keptAbove(row, bottom - child.getTop(),
+                            getHeight() - (int) (GRID_BOTTOM_DP * density), child.getHeight(), firstRow);
+                    dy = kept == 0 ? top : child.getTop() - kept;
+                }
                 if (dy == 0) return false;
                 if (immediate || reducedMotion || !animations) parent.scrollBy(0, dy);
-                else parent.smoothScrollBy(0, dy);
+                else parent.smoothScrollBy(0, dy, EASE_OUT, MOVE_MS);
                 return true;
             }
         });
@@ -445,9 +492,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (MainActivity.this.dockRow && cfg.dockTitle && rowsBelowDock > 0) want = Math.max(want, (int) (AppAdapter.TITLE_ROOM_DP * density));
             // No dock to push down: the grid starts at the top, with room for the first row's zoom and glass.
             if (!MainActivity.this.dockRow) want = (int) (AppAdapter.TOP_ROOM_DP * density);
-            if (grid.getPaddingTop() != want) {
-                grid.setPadding(grid.getPaddingLeft(), want, grid.getPaddingRight(), grid.getPaddingBottom());
+            // Under the last row there is as much room as it takes to scroll it in like the others, whole rows above it.
+            int rowH = AppAdapter.itemHeightPx(AppAdapter.tileHeightPx(tileW), MainActivity.this.dockRow, density);
+            int least = (int) (GRID_BOTTOM_DP * density);
+            int kept = GridNavigation.keptAbove(Integer.MAX_VALUE, rowH + (int) (6 * density), h - least, rowH, rowH);
+            int bottom = cfg.appLibrary ? least : Math.max(least, h - kept - rowH);
+            if (grid.getPaddingTop() != want || grid.getPaddingBottom() != bottom) {
+                grid.setPadding(grid.getPaddingLeft(), want, grid.getPaddingRight(), bottom);
             }
+            final int dockTop = want;
+            grid.post(() -> fitDrift(dockTop));
             // Cold start or column count > 4: the first focus can run before the grid has its final width or
             // padding, leaving the glass at the XML design size until a key is pressed.
             grid.post(this::refitGlass);
@@ -464,7 +518,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
         });
 
-        // Liquid feel: soft springs on the highlight's position.
+        // The highlight's position: critically damped, about 180 ms and no bounce; softer with advanced effects.
         springX = new SpringAnimation(glass, DynamicAnimation.TRANSLATION_X);
         springY = new SpringAnimation(glass, new FloatPropertyCompat<View>("glassContentY") {
             @Override
@@ -484,16 +538,35 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 s.setSpring(new SpringForce().setStiffness(1400f).setDampingRatio(0.95f));
                 s.setMinimumVisibleChange(1.5f);
             } else {
-                s.setSpring(new SpringForce().setStiffness(advancedEffects ? 320f : 260f)
-                        .setDampingRatio(advancedEffects ? 0.76f : 0.58f));
+                s.setSpring(new SpringForce().setStiffness(advancedEffects ? 320f : 1400f)
+                        .setDampingRatio(advancedEffects ? 0.76f : 1f));
             }
         }
 
+        if (BuildConfig.CONTINUE_CARDS && cfg.rows.isEmpty()) goOn = new GoOnRow(findViewById(R.id.goOn), animations, reducedMotion, boxInputs, new GoOnRow.Home() {
+            @Override
+            public void focusDock() {
+                focusTile(lastFocused % COLUMNS);
+            }
+
+            @Override
+            public void focusTopButtons() {
+                (btnInputs.getVisibility() == View.VISIBLE ? btnInputs : btnWifi).requestFocus();
+            }
+
+            @Override
+            public void coverLine(boolean cover) {
+                lineBlock.setAlpha(cover ? 0f : 1f);
+            }
+        });
+
         btnInputs = findViewById(R.id.btnInputs);
-        View btnSettings = findViewById(R.id.btnSettings);
+        btnSettings = findViewById(R.id.btnSettings);
+        if (!cfg.rows.isEmpty()) setUpRows(cfg);
         btnInputs.setOnClickListener(v -> showInputs());
-        btnWifi.setOnClickListener(v -> openNetworkPill());
-        btnWifi.setOnLongClickListener(v -> {
+        View wifiButton = rowsHome != null ? rowsHome.btnWifi : btnWifi;
+        wifiButton.setOnClickListener(v -> openNetworkPill());
+        wifiButton.setOnLongClickListener(v -> {
             open(systemIntent(Settings.ACTION_WIFI_SETTINGS));
             return true;
         });
@@ -506,6 +579,44 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             return true;
         });
 
+        if (rowsHome == null) setUpTopBarKeys();
+        if (festive) applyFestiveSkin((TextView) btnInputs, (TextView) btnSettings);
+
+        // Hide the glass when focus leaves the tiles.
+        getWindow().getDecorView().getViewTreeObserver().addOnGlobalFocusChangeListener((oldF, newF) -> {
+            boolean onTile = newF != null && newF.getId() == R.id.card;
+            if (!onTile) hideGlass();
+        });
+
+        registerReceiver(dreamReceiver, new IntentFilter(Intent.ACTION_DREAMING_STARTED));
+
+        packageFilter.addAction(Intent.ACTION_PACKAGE_ADDED);
+        packageFilter.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        packageFilter.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        packageFilter.addDataScheme("package");
+        // For as long as Home lives, not only while it shows: it no longer rebuilds its tiles on every return.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(packageReceiver, packageFilter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(packageReceiver, packageFilter);
+        }
+        timeFilter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+
+        ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+        TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
+        if (tim != null) tim.registerCallback(inputCallback, handler);
+        if (cm != null) {
+            cm.registerDefaultNetworkCallback(networkCallback);
+            cm.registerNetworkCallback(new NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                    .build(), vpnCallback);
+        }
+        // Not after recreate(): the launch intent survives it and would open the settings again.
+        if (savedInstanceState == null && !stepAsideOnWake(getIntent())) openLauncherSettingsIfAsked(getIntent());
+    }
+
+    private void setUpTopBarKeys() {
         // Keep focus on the top bar at its ends and at the top: Android's focus finder would otherwise
         // jump to a tile far below when there is nothing in that direction.
         boolean rtlMenuBar = getResources().getBoolean(R.bool.rtl_menu_bar);
@@ -527,6 +638,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnWifi.setOnKeyListener(pillKeys);
         btnSettings.setOnKeyListener(pillKeys);
         btnReorder.setOnKeyListener(pillKeys);
+        for (View button : new View[]{btnInputs, btnWifi, btnReorder, btnSettings}) Press.on(button, animations && !reducedMotion);
         if (advancedEffects) {
             for (View button : new View[]{btnInputs, btnWifi, btnReorder, btnSettings}) {
                 button.setOnFocusChangeListener((view, focused) -> view.animate()
@@ -534,33 +646,130 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         .setDuration(160).start());
             }
         }
-        if (festive) applyFestiveSkin((TextView) btnInputs, (TextView) btnSettings);
-
-        // Hide the glass when focus leaves the tiles.
-        getWindow().getDecorView().getViewTreeObserver().addOnGlobalFocusChangeListener((oldF, newF) -> {
-            boolean onTile = newF != null && newF.getId() == R.id.card;
-            if (!onTile) hideGlass();
-        });
-
-        packageFilter.addAction(Intent.ACTION_PACKAGE_ADDED);
-        packageFilter.addAction(Intent.ACTION_PACKAGE_REMOVED);
-        packageFilter.addAction(Intent.ACTION_PACKAGE_CHANGED);
-        packageFilter.addDataScheme("package");
-        timeFilter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
-
-        ConnectivityManager cm = getSystemService(ConnectivityManager.class);
-        TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
-        if (tim != null) tim.registerCallback(inputCallback, handler);
-        if (cm != null) {
-            cm.registerDefaultNetworkCallback(networkCallback);
-            cm.registerNetworkCallback(new NetworkRequest.Builder()
-                    .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
-                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                    .build(), vpnCallback);
-        }
-        // Not after recreate(): the launch intent survives it and would open the settings again.
-        if (savedInstanceState == null) openLauncherSettingsIfAsked(getIntent());
     }
+
+    /** Puts a Home in rows over the dock, the grid and all that belongs to them; those stay empty and take no part. */
+    private void setUpRows(Config cfg) {
+        findViewById(R.id.page).setVisibility(View.GONE);
+        hero.setVisibility(View.GONE);
+        glass.setVisibility(View.GONE);
+        drift.setColors(Collections.emptyList());
+        raceCalendar = Collections.emptyList();
+        showStats = false;
+        cinematic = false;
+        festival = Festival.NONE;
+        festive = false;
+        rowsHome = new RowsHome(this, cfg, new RowsHome.Host() {
+            @Override
+            public void openApp(AppAdapter.Entry app) {
+                adapter.launch(app);
+            }
+
+            @Override
+            public void openAppDetails(AppAdapter.Entry app) {
+                adapter.openDetails(app);
+            }
+
+            @Override
+            public void openOwn(Rows.Own own) {
+                MainActivity.this.openOwn(own);
+            }
+
+            @Override
+            public void openLiveTv() {
+                Intent live = tunedLiveTv();
+                if (live != null) open(live);
+            }
+
+            @Override
+            public void openCard(GoOn.Card card) {
+                goOnAsk.press(card);
+            }
+
+            @Override
+            public Bitmap picture(GoOn.Card card) {
+                return goOnAsk.picture(card);
+            }
+
+            @Override
+            public String under(GoOn.Card card) {
+                return TextUtils.join(" \u00B7 ", goOnAsk.under(card, false));
+            }
+        });
+        root.addView(rowsHome, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        clockBlock = rowsHome.clock;
+        btnInputs = rowsHome.btnInputs;
+        btnSettings = rowsHome.btnSettings;
+        drift = rowsHome.lamp;
+        if (!BuildConfig.CONTINUE_CARDS) return;
+        // The picture is shown large on the stage too.
+        goOnAsk = new GoOnAsk(this, 480, 640, true, boxInputs, rowsHome);
+    }
+
+    /** The TV's inputs, for the box's cards on either Home. */
+    private final GoOnAsk.Inputs boxInputs = new GoOnAsk.Inputs() {
+        @Override
+        public boolean hasInput(String inputId) {
+            TvInputManager inputs = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
+            return inputs != null && inputs.getTvInputInfo(inputId) != null;
+        }
+
+        @Override
+        public void openInput(String inputId) {
+            MainActivity.this.openInput(inputId);
+        }
+    };
+
+    /** A theme's own tile: its input, and what the box on it is to open. The input comes at once, the box takes its time. */
+    private void openOwn(Rows.Own own) {
+        boolean box = goOnAsk != null && !own.box.isEmpty();
+        String input = box ? goOnAsk.input() : "";
+        if (input.isEmpty()) input = inputCalled(own.input);
+        if (input == null) {
+            Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        openInput(input);
+        if (box) goOnAsk.open(own.box.equals("kodi"));
+    }
+
+    /** The id of the input with this HDMI number or this name, or null. TVs do not agree on the type of their HDMI inputs, so it goes by the label. */
+    private String inputCalled(String wanted) {
+        TvInputManager inputs = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
+        if (inputs == null) return null;
+        String found = null;
+        for (TvInputInfo info : inputs.getTvInputList()) {
+            if (!info.isPassthroughInput()) continue;
+            boolean port = info.getParentId() == null;      // else a device that sits on a port
+            if (Rows.isInput(wanted, info.getType() == TvInputInfo.TYPE_HDMI, String.valueOf(info.loadLabel(this)), info.loadCustomLabel(this))
+                    && (port || found == null)) found = info.getId();
+        }
+        return found;
+    }
+
+    /** The TV was switched on and slept on an input or an app: leave that in front instead of Home. See WakeStart. */
+    private boolean stepAsideOnWake(Intent intent) {
+        String reason = intent == null ? null : intent.getStringExtra(WakeStart.EXTRA_START_REASON);
+        steppingAside = WakeStart.stepsAside(reason, WakeStart.homeInFront(this)) && moveTaskToBack(true);
+        skipResume = steppingAside;
+        return steppingAside;
+    }
+
+    /** One shot: the onResume that still follows stepping aside does no work. The wake waits for it. */
+    private boolean skipResume;
+
+    /** Set while stepping aside: Home still gets one onResume before it is gone, which must not count. */
+    private boolean steppingAside;
+    /** The screensaver covers Home, before or just after onStop: the TV can go to standby from there. */
+    private boolean dreaming;
+    private long stoppedAt;
+    private final BroadcastReceiver dreamReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            dreaming = true;
+            if (stoppedAt != 0 && SystemClock.elapsedRealtime() - stoppedAt < 5_000) WakeStart.setHomeInFront(context, true);
+        }
+    };
 
     private boolean openLauncherSettingsIfAsked(Intent intent) {
         if (intent == null || !ACTION_LAUNCHER_SETTINGS.equals(intent.getAction())) return false;
@@ -577,22 +786,34 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (stepAsideOnWake(intent)) return;
         if (openLauncherSettingsIfAsked(intent)) return;
         if (intent == null || !intent.hasCategory(Intent.CATEGORY_HOME)) return;
-        grid.scrollToPosition(0);
+        if (rowsHome != null) {
+            if (stopped) rowsHome.comeHome();
+            else rowsHome.goHome(true);
+            return;
+        }
+        if (grid.canScrollVertically(-1)) {
+            // At once, so that onResume finds the dock in place; the ring fades in there instead of flying up to it.
+            cancelPendingFocusScroll();
+            grid.stopScroll();
+            grid.scrollBy(0, -1_000_000);
+            glass.animate().cancel();
+            glass.setAlpha(0f);
+            glassShown = false;
+        }
         lastFocused = 0;
         lastFocusedKey = adapter.getItemCount() > 0 ? adapter.keyAt(0) : null;
-        rebuildOnResume = true;
+        refocusOnResume = true;
     }
 
     @Override
     protected void onStart() {
         super.onStart();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(packageReceiver, packageFilter, Context.RECEIVER_NOT_EXPORTED);
             registerReceiver(timeReceiver, timeFilter, Context.RECEIVER_NOT_EXPORTED);
         } else {
-            registerReceiver(packageReceiver, packageFilter);
             registerReceiver(timeReceiver, timeFilter);
         }
         updateClockVisibility();
@@ -601,23 +822,54 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onResume() {
         super.onResume();
+        if (skipResume) {
+            skipResume = false;
+            // Nothing was left behind Home after all (its app went away in standby): then this is a real visit.
+            handler.postDelayed(comeToFront, 700);
+            return;
+        }
+        comeToFront.run();
+    }
+
+    private final Runnable comeToFront = this::comeToFront;
+
+    private void comeToFront() {
+        steppingAside = false;
+        stopped = false;
         // A festival that started or ended while Home was in the background: rebuild with or without it.
         if (festive != festival.active(LocalDate.now())) {
             recreate();
             return;
         }
+        dreaming = false;
+        stoppedAt = 0;
+        if (rowsHome != null) rowsHome.start();
+        WakeStart.setHomeInFront(this, true);
         promptsPaused = false;
-        if (rebuildOnResume) {
+        if (rebuildOnResume || packagesChanged()) {
             tilesReady = false;
             reloadApps(true);
+        } else if (refocusOnResume) {
+            // Back from an app: the tiles are still right, only the focus needs a look.
+            if (cinematic) {   // "Last opened" and its artwork may have changed
+                heroShown = false;
+                heroArtKey = null;
+            }
+            View focused = getCurrentFocus();
+            if (focused == null || focused.getId() != R.id.btnLibrary) restoreFocus();
         }
         rebuildOnResume = false;
+        refocusOnResume = false;
         updateGreeting();
         updateRace();
         updateWifiLabel();
         updateInputsButton();
         if (showStats) startStats();
         sky.update();
+        // A still lamp where motion is not wanted: in the theme, or in the TV's own "Remove animations".
+        if (animations && !reducedMotion && ValueAnimator.areAnimatorsEnabled()) drift.start();
+        if (goOn != null) goOn.start();
+        if (goOnAsk != null && rowsHome.takesCards()) goOnAsk.start();
         wallpaperPlayer.start();
         handler.postDelayed(minuteTick, MINUTE_MS);
         if (festive && diya != null) {
@@ -634,6 +886,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == LAUNCHER_SETTINGS_REQUEST && resultCode == RESULT_OK) recreate();
+    }
+
+    /** Home is not showing; an app change then waits for the next onResume. */
+    private boolean stopped;
+    /** Home was left or its button pressed: the next onResume puts the focus on lastFocused, as a rebuild would. */
+    private boolean refocusOnResume;
+    /** Where Android's list of app changes stood when the tiles were last built. */
+    private int packageSequence;
+
+    /** Apps installed, removed, updated or switched on or off since then, in case a broadcast did not reach Home. */
+    private boolean packagesChanged() {
+        return getPackageManager().getChangedPackages(packageSequence) != null;
     }
 
     /** Rebuilds the tiles (and the module cards), then puts focus back where it was. */
@@ -657,6 +921,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             heroArt.setAlpha(0f);
         }
         reloadTiles();
+        if (rowsHome != null) {
+            tilesReady = true;
+            showCardPrompt();
+            return;
+        }
         if (animate && animations && !reducedMotion) grid.scheduleLayoutAnimation();
 
         if (restoreFocus) {
@@ -689,10 +958,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // An updated app may bring new artwork; the backdrop is cheap to make again.
         heroArtCache.clear();
         heroArtKey = null;
+        ChangedPackages changes = getPackageManager().getChangedPackages(packageSequence);
+        if (changes != null) packageSequence = changes.getSequenceNumber();
         cards = moduleCards ? CardFeature.run(() -> Cards.discover(this, hiddenApps, Cards.load(Cards.storeFile(this))), none) : none;
         adapter.reload(cards.isEmpty() ? none : CardFeature.run(() -> Cards.shown(cards), none));
         lastFocusedKey = returnKey;
         lastFocused = returnSlot;
+        if (rowsHome != null) {
+            rowsHome.setApps(adapter.entries(), liveTvIntent() != null);
+            if (rowsHome.findFocus() == null) rowsHome.focusTile();
+        }
     }
 
     /**
@@ -700,6 +975,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * reload() the view that holds focus may no longer show the app it had.
      */
     private void restoreFocus() {
+        if (rowsHome != null) {
+            rowsHome.post(() -> {
+                rowsHome.focusTile();
+                tilesReady = true;
+                showCardPrompt();
+            });
+            return;
+        }
         final boolean returnToLibrary = libraryFocusPending;
         final String returnKey = lastFocusedKey;
         final int returnSlot = lastFocused;
@@ -717,8 +1000,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onPause();
         endReorder();   // Home or another app while reordering keeps the order so far
         wallpaperPlayer.stop();
+        drift.stop();
+        if (goOn != null) goOn.stop();
+        if (goOnAsk != null) goOnAsk.stop();
+        handler.removeCallbacks(comeToFront);
         stopAmbientAnimation();
         hero.animate().cancel();
+        hero.setAlpha(heroShown ? 1f : 0f);   // not left half way for a return that moves nothing
+        hero.setTranslationX(0f);
         ambient.animate().cancel();
         heroArt.animate().cancel();
         handler.removeCallbacks(minuteTick);
@@ -728,16 +1017,24 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // Nothing of ours stays on screen over another app; an undecided prompt simply returns next time.
         if (cardPrompt != null) cardPrompt.dismiss();
         if (appLibrary != null) appLibrary.close();
-        if (openPopup != null) openPopup.dismiss();
+        closeOpenPopup();
     }
 
     @Override
     protected void onStop() {
         super.onStop();
-        unregisterReceiver(packageReceiver);
+        // Stopped by an app or input on top, not by the TV going to sleep on Home.
+        if (!dreaming && !WakeStart.settingsOnTop && getSystemService(PowerManager.class).isInteractive()) {
+            if (!steppingAside && WakeStart.homeInFront(this)) stoppedAt = SystemClock.elapsedRealtime();
+            WakeStart.setHomeInFront(this, false);
+        }
+        steppingAside = false;
+        skipResume = false;
+        stopped = true;
+        refocusOnResume = true;
+        if (WakeStart.settingsOnTop) rebuildOnResume = true;
         unregisterReceiver(timeReceiver);
         handler.removeCallbacks(clockCheck);
-        rebuildOnResume = true;
     }
 
     @Override
@@ -752,7 +1049,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        unregisterReceiver(dreamReceiver);
+        unregisterReceiver(packageReceiver);
         wallpaperPlayer.close();
+        if (goOn != null) goOn.ask.close();
+        if (goOnAsk != null) goOnAsk.close();
         ConnectivityManager cm = getSystemService(ConnectivityManager.class);
         TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
         if (tim != null) tim.unregisterCallback(inputCallback);
@@ -1044,7 +1345,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     public void onBackPressed() {
-        // Home screen: Back goes nowhere.
+        // Home screen: Back goes nowhere, but up to the first tile from further down.
+        if (rowsHome != null) rowsHome.goHome(true);
     }
 
     // ---- glass highlight -------------------------------------------------------------------------
@@ -1052,7 +1354,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onLibraryRequested() {
         if (appLibrary != null) appLibrary.close();
-        if (openPopup != null) openPopup.dismiss();
+        closeOpenPopup();
         libraryFocusPending = false;
         appLibrary = new AppLibraryDialog(this, animations, reducedMotion, adapter::containsPackage, () -> reloadApps(false), () -> {
             appLibrary = null;
@@ -1104,14 +1406,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         int accent = cinematic && !festive && position < COLUMNS ? adapter.ambientColorAt(position) : 0;
         if (cinematic && !festive && accent != glassAccent) {
             glassAccent = accent;
-            glass.setAccent(accent);
+            glass.setAccent(accent == 0 ? 0 : liftTowardsWhite(accent, 0.4f));
         }
         if (!glassShown) {
             springX.cancel();
             springY.cancel();
             glass.setTranslationX(x);
             glass.setTranslationY(y);
-            if (animations) glass.animate().alpha(1f).setDuration(reducedMotion ? 100 : 180).start();
+            if (animations) glass.animate().alpha(1f).setDuration(reducedMotion ? 100 : MOVE_MS).setInterpolator(EASE_OUT).start();
             else glass.setAlpha(1f);
             glassShown = true;
         } else if (!animations) {
@@ -1133,7 +1435,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             boolean scroll = Math.abs(dy) > (int) (8 * density);
             if (scroll) {
                 if (!animations || reducedMotion) grid.scrollBy(0, dy);
-                else grid.smoothScrollBy(0, dy);
+                else grid.smoothScrollBy(0, dy, EASE_OUT, MOVE_MS);
             }
             showHero(position, scroll ? r.top - dy : r.top);
         } else {
@@ -1162,12 +1464,37 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     }
 
+    /** Keeps the lava lamp between the top buttons and the dock, which sits higher with rows_below_dock: smaller, in its own shape. */
+    private void fitDrift(int dockTop) {
+        if (!dockRow || drift.getVisibility() == View.GONE) return;
+        Rect dock = tileRect;
+        dock.set(0, dockTop, 0, dockTop);
+        root.offsetDescendantRectToMyCoords(grid, dock);
+        int dockEdge = dock.top;
+        View buttons = findViewById(R.id.topButtons);
+        dock.set(0, 0, 0, buttons.getHeight());
+        root.offsetDescendantRectToMyCoords(buttons, dock);
+        int top = Math.max((int) (DRIFT_TOP_DP * density), dock.bottom);     // lower with the TV's large text
+        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) drift.getLayoutParams();
+        int h = Math.min((int) (DRIFT_H_DP * density), dockEdge - top - (int) (4 * density));
+        int w = (int) (h * DRIFT_W_DP / DRIFT_H_DP);
+        if (h <= 0 || lp.width == w && lp.height == h && lp.topMargin == top) return;
+        lp.topMargin = top;
+        lp.width = w;
+        lp.height = h;
+        drift.setLayoutParams(lp);
+    }
+
     // ---- top shelf -------------------------------------------------------------------------------
 
     private void showHero(int position, float dockTopInRoot) {
+        drift.show(true, animations);
+        if (goOn != null) goOn.show(true);
         String label = adapter.labelAt(position);
-        int color = adapter.ambientColorAt(position);
+        int color = glow ? adapter.ambientColorAt(position) : 0;
         float y = dockTopInRoot - 14 * density - 26 * density - hero.getHeight();
+        heroTop = y;
+        placeGoOn();
         boolean changed = !label.contentEquals(heroName.getText());
         if (cinematic) showHeroArt(position);
 
@@ -1180,15 +1507,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             hero.setY(y);
             hero.setTranslationX(0f);
             hero.setAlpha(1f);
-            setAmbient(color);
-            if (!animations) {
-                ambient.setAlpha(1f);
-                heroShown = true;
-            } else if (!heroShown) {
-                ambient.setAlpha(0f);
-                ambient.animate().alpha(1f).setDuration(160).start();
-                heroShown = true;
+            if (glow) {
+                setAmbient(color);
+                if (!animations) {
+                    ambient.setAlpha(1f);
+                } else if (!heroShown) {
+                    ambient.setAlpha(0f);
+                    ambient.animate().alpha(1f).setDuration(160).start();
+                }
             }
+            heroShown = true;
             return;
         }
 
@@ -1199,18 +1527,24 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             fillHero(position, label);
             hero.setY(y);
             hero.setTranslationX(0f);
-            hero.animate().alpha(1f).setDuration(260).start();
-            setAmbient(color);
-            ambient.animate().alpha(1f).setDuration(600).start();
+            hero.animate().alpha(1f).setDuration(MOVE_MS).setInterpolator(EASE_OUT).start();
+            if (glow) {
+                setAmbient(color);
+                ambient.animate().alpha(1f).setDuration(600).start();
+            }
             heroShown = true;
         } else if (changed) {
-            if (advancedEffects) hero.animate().cancel();
-            hero.animate().alpha(0f).translationX(-12 * density).setDuration(120).withEndAction(() -> {
-                fillHero(position, label);
-                hero.setY(y);
+            // The new name at once, so it can never lag behind the ring. A quick second move carries on from
+            // where the first one is instead of dimming the name again.
+            hero.animate().cancel();
+            fillHero(position, label);
+            hero.setY(y);
+            if (hero.getAlpha() == 1f && hero.getTranslationX() == 0f) {
+                hero.setAlpha(0.4f);
                 hero.setTranslationX(12 * density);
-                hero.animate().alpha(1f).translationX(0f).setDuration(200).start();
-            }).start();
+            }
+            settleHero();
+            if (!glow) return;
             if (advancedEffects) {
                 transitionAmbient(color);
             } else if (color != ambientColor) {
@@ -1221,7 +1555,27 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
         } else {
             hero.setY(y);
+            // Leaving for an app cancels a running move half way.
+            if (hero.getAlpha() < 1f || hero.getTranslationX() != 0f) settleHero();
         }
+    }
+
+    /** Puts the cards between the lowest line under the clock and the name above the dock, if there is room. */
+    private void placeGoOn() {
+        if (goOn == null) return;
+        int underClock = 0, underLine = 0, gap = (int) (10 * density);
+        for (View view : new View[]{clockBlock, stats, racePanel, lineBlock}) {
+            if (view.getVisibility() == View.GONE) continue;
+            tileRect.set(0, 0, 0, view.getHeight());
+            root.offsetDescendantRectToMyCoords(view, tileRect);
+            underLine = Math.max(underLine, tileRect.bottom);
+            if (view != lineBlock) underClock = underLine;
+        }
+        goOn.place(underLine + gap, underClock + gap, (int) heroTop - gap);
+    }
+
+    private void settleHero() {
+        hero.animate().alpha(1f).translationX(0f).setDuration(150).setInterpolator(EASE_OUT).start();
     }
 
     /** The shelf's text for this dock app: its name and, on the cinematic shelf, "Last opened" and the dots. */
@@ -1416,14 +1770,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * name above the dock does not show (every grid tile has its name underneath).
      */
     private void showGlowOnly(int position) {
-        int color = adapter.ambientColorAt(position);
-        stopAmbientAnimation();
-        hero.animate().cancel();
-        ambient.animate().cancel();
-        hero.setAlpha(0f);
+        if (goOn != null) goOn.show(false);
+        drift.show(false, animations);   // the rows scroll up over the lava lamp, which would stick out behind them
         heroArt.animate().cancel();
         heroArt.setAlpha(0f);
         heroShown = false;
+        hero.animate().cancel();   // also a fade in that has not drawn yet
+        if (!animations || reducedMotion) {
+            hero.setAlpha(0f);
+        } else if (hero.getAlpha() > 0f) {
+            hero.animate().alpha(0f).setDuration(MOVE_MS).setInterpolator(EASE_OUT).start();   // with the lamp
+        }
+        if (!glow) return;
+        int color = adapter.ambientColorAt(position);
+        stopAmbientAnimation();
+        ambient.animate().cancel();
         if (!animations || reducedMotion) {
             setAmbient(color);
             ambient.setAlpha(1f);
@@ -1448,8 +1809,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         heroArt.animate().cancel();
         heroShown = false;
         if (animations) {
-            hero.animate().alpha(0f).setDuration(reducedMotion ? 100 : 160).start();
-            ambient.animate().alpha(0f).setDuration(reducedMotion ? 140 : 300).start();
+            hero.animate().alpha(0f).setDuration(reducedMotion ? 100 : 160).setInterpolator(EASE_OUT).start();
+            if (glow) ambient.animate().alpha(0f).setDuration(reducedMotion ? 140 : 300).start();
             heroArt.animate().alpha(0f).setDuration(reducedMotion ? 140 : 300).start();
         } else {
             hero.setAlpha(0f);
@@ -1462,7 +1823,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (!glassShown) return;
         glassShown = false;
         glass.animate().cancel();
-        if (animations) glass.animate().alpha(0f).setDuration(160).start();
+        if (animations) glass.animate().alpha(0f).setDuration(160).setInterpolator(EASE_OUT).start();
         else glass.setAlpha(0f);
     }
 
@@ -1665,7 +2026,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     rtlAppGrid, keyCode == KeyEvent.KEYCODE_DPAD_LEFT);
         }
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-            if (position < COLUMNS) return false;          // dock row: let focus move to the top bar
+            // Dock row: to the cards from the half of the dock below them, else let focus move to the top bar.
+            if (position < COLUMNS) return position < COLUMNS / 2 && !reordering && goOn != null && goOn.focus();
             target = position - COLUMNS;
         } else {
             int lastRowStart = ((count - 1) / COLUMNS) * COLUMNS;
@@ -1816,6 +2178,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             greeting.setTextColor(greetingColor);
         }
         if (shamsi) shamsiDate.setText(Shamsi.today());
+        // Runs with the greeting (every minute and on resume), so the line changes at midnight.
+        String[] line = OwnLine.forDay(ownLines, LocalDate.now().toEpochDay());
+        if (rowsHome != null) {
+            rowsHome.setLine(line);
+            return;
+        }
+        lineBlock.setVisibility(line == null ? View.GONE : View.VISIBLE);
+        if (line != null) {
+            lineUpper.setText(line[0]);
+            lineLower.setText(line[1]);
+            lineLower.setVisibility(line[1].isEmpty() ? View.GONE : View.VISIBLE);
+        }
     }
 
     // ---- race-weekend panel (a theme's race_calendar) -----------------------------------------------
@@ -1899,6 +2273,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             if (!online) {
                 text = getString(R.string.offline);
+                icon = R.drawable.ic_wifi_off;
                 vpn = false;
             } else if (ethernet) {
                 text = getString(R.string.ethernet);
@@ -1919,6 +2294,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         // With a VPN app configured, a VPN that is down matters too: show a red "VPN off" capsule then.
         boolean vpnDown = !vpn && online && !vpnApp.isEmpty();
+        if (rowsHome != null) {
+            String kind = getString(icon == R.drawable.ic_ethernet ? R.string.ethernet : R.string.wifi);
+            String state = text.equals(kind) ? "" : text;
+            if (vpn || vpnDown) state += (state.isEmpty() ? "" : " \u00B7 ") + getString(vpn ? R.string.vpn : R.string.vpn_off);
+            rowsHome.setNetwork(kind, state, icon == R.drawable.ic_ethernet ? R.drawable.ic_row_ethernet
+                    : icon == R.drawable.ic_wifi_off ? R.drawable.ic_row_wifi_off : R.drawable.ic_row_wifi);
+            return;
+        }
         if (vpn || vpnDown) {
             // Network name, then the green lock-and-VPN (or red "VPN off") capsule drawn in place of the word.
             String badge = getString(vpn ? R.string.vpn : R.string.vpn_off);
@@ -2036,6 +2419,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
         }
         btnInputs.setVisibility(any ? View.VISIBLE : View.GONE);
+        if (rowsHome != null) rowsHome.setLiveTv(liveTvIntent() != null);
     }
 
     /** The Live TV app's launch intent: its leanback entry point, or the configured action if it has none. */
@@ -2045,6 +2429,51 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (i != null || liveTvAction.isEmpty()) return i;
         Intent byAction = new Intent(liveTvAction).setPackage(liveTvPkg);
         return getPackageManager().resolveActivity(byAction, 0) != null ? byAction : null;
+    }
+
+    /** The Live TV app on the TV's own tuner, where that app takes one; else as liveTvIntent, null without a Live TV app. */
+    private Intent tunedLiveTv() {
+        Intent liveTv = liveTvIntent();
+        TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
+        if (liveTv == null || tim == null) return liveTv;
+        String tunerId = null;
+        boolean tunerIsHw = false;
+        boolean tunerIsAnalog = false;
+        for (TvInputInfo info : tim.getTvInputList()) {
+            if (info.getType() == TvInputInfo.TYPE_TUNER
+                    && (info.getServiceInfo().applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0) {
+                // Prefer a hardware tuner: the framework names those ".../HW<n>". System apps such as
+                // AirPlay also register software inputs of type TUNER and may sort first (seen on TCL G05).
+                // Among tuners of the same kind, skip an analog input when another is present.
+                // MediaTek names them AnalogInputService and TunerInputService; alphabetical order
+                // would pick the analog one, and Live TV then opens a dead ATV source.
+                boolean hw = info.getId().matches(".*/HW\\d+$");
+                boolean analog = info.getId().toLowerCase(Locale.ROOT).contains("analog");
+                boolean better = tunerId == null
+                        || (hw && !tunerIsHw)
+                        || (hw == tunerIsHw && tunerIsAnalog && !analog)
+                        || (hw == tunerIsHw && analog == tunerIsAnalog
+                                && info.getId().compareTo(tunerId) < 0);
+                if (better) {
+                    tunerId = info.getId();
+                    tunerIsHw = hw;
+                    tunerIsAnalog = analog;
+                }
+            }
+        }
+        if (tunerId != null) {
+            // Tune that input only when the Live TV package itself handles the URI.
+            // The unrestricted input player also resolves it (that is how HDMI opens), but on the
+            // AIWA AI PONT SA that player stays black, and the Live TV package does not handle the
+            // URI at all, which used to toast "Not available on this TV". Keep the leanback activity
+            // then: it is the same path as the Live TV tile. Do not drop the package restriction.
+            Intent tuned = new Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(TvContract.buildChannelUriForPassthroughInput(tunerId),
+                            "vnd.android.cursor.item/channel")
+                    .setPackage(liveTvPkg);
+            if (tuned.resolveActivity(getPackageManager()) != null) liveTv = tuned;
+        }
+        return liveTv;
     }
 
     /** The TV's own source-selection panel, for TVs that have no TvInputManager (TCL Android TV 9): a
@@ -2100,19 +2529,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             openSourcePanel();
             return;
         }
-        View anchor = findViewById(R.id.btnInputs);
+        View anchor = btnInputs;
         View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
         LinearLayout rows = panel.findViewById(R.id.rows);
 
         // Compact: as wide as the Inputs pill (a touch wider so "HDMI 1" fits), hanging right below it.
         int width = Math.max(anchor.getWidth(), (int) (150 * density));
-        final PopupWindow popup = glassPopup(panel, width);
+        final Menu popup = glassPopup(panel, width);
 
         TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
         boolean sawNonHdmi = false;
-        String tunerId = null;
-        boolean tunerIsHw = false;
-        boolean tunerIsAnalog = false;
         if (tim != null) {
             List<TvInputInfo> inputs = new ArrayList<>(tim.getTvInputList());
             // HDMI ports first in port order, then AV and the rest.
@@ -2147,26 +2573,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             boolean hdmiStateBogus = hdmiPorts > 1 && hdmiConnected == hdmiPorts;
             for (TvInputInfo info : inputs) {
-                if (info.getType() == TvInputInfo.TYPE_TUNER
-                        && (info.getServiceInfo().applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0) {
-                    // Prefer a hardware tuner: the framework names those ".../HW<n>". System apps such as
-                    // AirPlay also register software inputs of type TUNER and may sort first (seen on TCL G05).
-                    // Among tuners of the same kind, skip an analog input when another is present.
-                    // MediaTek names them AnalogInputService and TunerInputService; alphabetical order
-                    // would pick the analog one, and Live TV then opens a dead ATV source.
-                    boolean hw = info.getId().matches(".*/HW\\d+$");
-                    boolean analog = info.getId().toLowerCase(Locale.ROOT).contains("analog");
-                    boolean better = tunerId == null
-                            || (hw && !tunerIsHw)
-                            || (hw == tunerIsHw && tunerIsAnalog && !analog)
-                            || (hw == tunerIsHw && analog == tunerIsAnalog
-                                    && info.getId().compareTo(tunerId) < 0);
-                    if (better) {
-                        tunerId = info.getId();
-                        tunerIsHw = hw;
-                        tunerIsAnalog = analog;
-                    }
-                }
                 // Inputs hidden in the TV's Settings > Inputs stay out of the menu too.
                 if (!info.isPassthroughInput() || info.isHidden(this)) continue;
                 // A CEC device's row is added with its port, below.
@@ -2206,19 +2612,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (rows.getChildCount() == 0 && !sourcePanelService.isEmpty()) {
             addInputRow(rows, popup, R.drawable.ic_input, getString(R.string.inputs), -1, this::openSourcePanel);
         }
-        Intent liveTv = liveTvIntent();
-        if (liveTv != null && tunerId != null) {
-            // Tune that input only when the Live TV package itself handles the URI.
-            // The unrestricted input player also resolves it (that is how HDMI opens), but on the
-            // AIWA AI PONT SA that player stays black, and the Live TV package does not handle the
-            // URI at all, which used to toast "Not available on this TV". Keep the leanback activity
-            // then: it is the same path as the Live TV tile. Do not drop the package restriction.
-            Intent tuned = new Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(TvContract.buildChannelUriForPassthroughInput(tunerId),
-                            "vnd.android.cursor.item/channel")
-                    .setPackage(liveTvPkg);
-            if (tuned.resolveActivity(getPackageManager()) != null) liveTv = tuned;
-        }
+        Intent liveTv = tunedLiveTv();
         if (liveTv != null) {
             if (rows.getChildCount() > 0) addSeparator(rows);
             final Intent liveTvIntent = liveTv;
@@ -2233,13 +2627,70 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
         popup.setWidth(Math.max(width, Math.min(panel.getMeasuredWidth(), (int) (360 * density))));
 
-        int alignment = getResources().getBoolean(R.bool.rtl_menu_bar) ? Gravity.END : Gravity.START;
+        // A round button is narrow: the menu grows inward from the side of the screen it is at.
+        int alignment = getResources().getBoolean(R.bool.rtl_menu_bar) == (rowsHome == null) ? Gravity.END : Gravity.START;
         dropIn(popup, panel, anchor, alignment);
         rows.getChildAt(0).requestFocus();
     }
 
-    private PopupWindow glassPopup(View panel, int width) {
-        final PopupWindow popup = new PopupWindow(panel, width, ViewGroup.LayoutParams.WRAP_CONTENT, true);
+    /**
+     * A menu that folds up again on Back, the reverse of dropIn. It gives up its keys as the fold starts, and hands on
+     * any that still arrive, so a press in those 120 ms goes to Home, once. A chosen row closes it at once.
+     */
+    private final class Menu extends PopupWindow {
+        private final View panel;
+        private boolean closing;
+
+        Menu(View panel, int width) {
+            super(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+            this.panel = panel;
+            FrameLayout holder = new FrameLayout(MainActivity.this) {
+                @Override
+                public boolean dispatchKeyEvent(KeyEvent event) {
+                    if (!closing) return super.dispatchKeyEvent(event);
+                    if (MainActivity.this.dispatchKeyEvent(event)) return true;
+                    // A left-over arrow moves focus in the window it came to: do that for Home by hand.
+                    boolean left = event.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT;
+                    boolean right = event.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT;
+                    View from = MainActivity.this.getCurrentFocus();
+                    if (!left && !right || from == null || event.getAction() != KeyEvent.ACTION_DOWN) return false;
+                    View to = from.focusSearch(left ? View.FOCUS_LEFT : View.FOCUS_RIGHT);
+                    return to != null && to.requestFocus();
+                }
+            };
+            holder.addView(panel);
+            setContentView(holder);
+            setFocusable(true);
+        }
+
+        @Override
+        public void dismiss() {
+            if (closing) return;
+            if (!animations || !isShowing()) {
+                super.dismiss();
+                return;
+            }
+            closing = true;
+            setFocusable(false);
+            update();
+            panel.animate().alpha(0f).scaleY(0.92f).translationY(-8 * density).setDuration(120)
+                    .setInterpolator(EASE_OUT).withEndAction(super::dismiss).start();
+        }
+
+        void dismissNow() {
+            closing = true;
+            panel.animate().cancel();
+            super.dismiss();
+        }
+    }
+
+    private void closeOpenPopup() {
+        if (openPopup instanceof Menu) ((Menu) openPopup).dismissNow();
+        else if (openPopup != null) openPopup.dismiss();
+    }
+
+    private Menu glassPopup(View panel, int width) {
+        final Menu popup = new Menu(panel, width);
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));   // needed for Back to dismiss
         popup.setOutsideTouchable(true);
         popup.setAnimationStyle(0);
@@ -2258,8 +2709,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         panel.setScaleY(0.92f);
         panel.setTranslationY(-8 * density);
         popup.showAsDropDown(anchor, 0, (int) (10 * density), gravity);
-        panel.animate().alpha(1f).scaleY(1f).translationY(0f).setDuration(220)
-                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
+        panel.animate().alpha(1f).scaleY(1f).translationY(0f).setDuration(180)
+                .setInterpolator(new DecelerateInterpolator(1.6f)).start();
     }
 
     private void addSeparator(LinearLayout rows) {
@@ -2271,7 +2722,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         rows.addView(line, lp);
     }
 
-    private void addInputRow(LinearLayout rows, PopupWindow popup, int iconRes, String title, int state, Runnable action) {
+    private void addInputRow(LinearLayout rows, Menu popup, int iconRes, String title, int state, Runnable action) {
         View row = getLayoutInflater().inflate(R.layout.item_input, rows, false);
         ((ImageView) row.findViewById(R.id.icon)).setImageResource(iconRes);
         ((TextView) row.findViewById(R.id.title)).setText(title);
@@ -2290,9 +2741,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             dot.setVisibility(View.GONE);
         }
         row.setOnClickListener(v -> {
-            popup.dismiss();
+            popup.dismissNow();
             action.run();
         });
+        Press.on(row, animations && !reducedMotion);
         rows.addView(row);
     }
 
@@ -2300,15 +2752,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** Keep a normal Settings click for the TV; the launcher's choices live behind hold OK. */
     private void showSettingsMenu() {
-        View anchor = findViewById(R.id.btnSettings);
+        View anchor = btnSettings;
         View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
         LinearLayout rows = panel.findViewById(R.id.rows);
-        PopupWindow popup = glassPopup(panel, (int) (200 * density));
+        Menu popup = glassPopup(panel, (int) (200 * density));
         addSettingsMenuRow(rows, popup, R.string.launcher_settings, () -> startActivityForResult(
                 new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST));
         if (moduleCards) addSettingsMenuRow(rows, popup, R.string.module_cards, this::showModuleCards);
-        if (dockRow) addSettingsMenuRow(rows, popup, R.string.dock_edit, this::startDockEdit);
-        addSettingsMenuRow(rows, popup, R.string.reorder, this::toggleReorder);
+        if (dockRow && rowsHome == null) addSettingsMenuRow(rows, popup, R.string.dock_edit, this::startDockEdit);
+        if (rowsHome == null) addSettingsMenuRow(rows, popup, R.string.reorder, this::toggleReorder);
         panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
         popup.setWidth(Math.max((int) (200 * density), panel.getMeasuredWidth()));
         // Hebrew puts Settings at the left of the header: grow the menu inward from it.
@@ -2317,20 +2769,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         rows.getChildAt(0).requestFocus();
     }
 
-    private void addSettingsMenuRow(LinearLayout rows, PopupWindow popup, int title, Runnable action) {
+    private void addSettingsMenuRow(LinearLayout rows, Menu popup, int title, Runnable action) {
         View row = getLayoutInflater().inflate(R.layout.item_input, rows, false);
         row.findViewById(R.id.icon).setVisibility(View.GONE);
         row.findViewById(R.id.dot).setVisibility(View.GONE);
         row.findViewById(R.id.status).setVisibility(View.GONE);
         ((TextView) row.findViewById(R.id.title)).setText(title);
         row.setOnClickListener(v -> {
-            popup.dismiss();
+            popup.dismissNow();
             action.run();
         });
         // The OK-up after opening the menu must not activate its first row.
         final boolean[] pressed = {false};
         row.setOnKeyListener((v, code, event) -> {
             if (code != KeyEvent.KEYCODE_DPAD_CENTER && code != KeyEvent.KEYCODE_ENTER) return false;
+            v.setPressed(event.getAction() == KeyEvent.ACTION_DOWN);
             if (event.getAction() == KeyEvent.ACTION_DOWN) {
                 if (event.getRepeatCount() == 0) pressed[0] = true;
                 return true;
@@ -2338,11 +2791,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             boolean activate = pressed[0];
             pressed[0] = false;
             if (activate) {
-                popup.dismiss();
+                popup.dismissNow();
                 action.run();
             }
             return true;
         });
+        Press.on(row, animations && !reducedMotion);
         rows.addView(row);
     }
 
@@ -2443,7 +2897,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void showModuleCardsNow() {
-        View anchor = findViewById(R.id.btnSettings);
+        View anchor = btnSettings;
         View panel = getLayoutInflater().inflate(R.layout.popup_cards, root, false);
         LinearLayout rows = panel.findViewById(R.id.rows);
         final PopupWindow popup = glassPopup(panel, (int) (400 * density));

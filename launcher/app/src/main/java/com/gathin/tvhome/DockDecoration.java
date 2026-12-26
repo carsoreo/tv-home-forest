@@ -22,10 +22,10 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
     DockDecoration(int dockSize, float density, boolean translucent) {
         this.dockSize = dockSize;
         this.density = density;
-        band.setColor(translucent ? 0x8C121014 : 0xFF141416);
+        band.setColor(translucent ? 0x8C121014 : 0xFF171918);
         edge.setStyle(Paint.Style.STROKE);
         edge.setStrokeWidth(density);
-        edge.setColor(translucent ? 0x26FFFFFF : 0x1FFFFFFF);
+        edge.setColor(translucent ? 0x26FFFFFF : 0x1FF3F1EA);
     }
 
     @Override
@@ -61,10 +61,9 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         }
         if (!any) return;
         float pad = 14 * density;
-        // The band can only draw inside the grid, and the first and last dock tiles sit 12dp in from its
-        // edges: a full 14dp at the sides sliced the rounded ends flat (#454). Keep the sides, with the
-        // 1dp edge line, inside the grid; the top and bottom have room.
-        float side = Math.max(0f, Math.min(pad, Math.min(rect.left, parent.getWidth() - rect.right) - density));
+        // As wide as the grid, so its ends line up with the clock, the name above it and the Settings button. The
+        // band can only draw inside the grid (#454): the 1dp edge line stays within it.
+        float side = Math.max(0f, Math.min(rect.left, parent.getWidth() - rect.right) - density / 2f);
         rect.inset(-side, -pad);
         float radius = 26 * density;
         c.drawRoundRect(rect, radius, radius, band);

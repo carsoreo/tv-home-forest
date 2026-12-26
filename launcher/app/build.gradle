@@ -11,8 +11,22 @@ android {
         applicationId providers.gradleProperty('launcherApplicationId').getOrElse('com.gathin.tvhome')
         minSdk 26
         targetSdk 34
-        versionCode 5
-        versionName '2.4'
+        versionCode 15
+        versionName '3.0.3'
+    }
+
+    // Opt-in: the cards with the last film and game of a Batocera box (docs/continue.md). They need the internet permission, which the
+    // launcher does not have otherwise.
+    def continueCards = providers.gradleProperty('continueCards').getOrElse('false') == 'true'
+    buildFeatures { buildConfig true }
+    defaultConfig { buildConfigField 'boolean', 'CONTINUE_CARDS', continueCards.toString() }
+    if (continueCards) {
+        sourceSets {
+            for (type in ['debug', 'release']) {
+                getByName(type).manifest.srcFile 'src/continue/AndroidManifest.xml'
+                getByName(type).res.srcDir 'src/continue/res'
+            }
+        }
     }
 
     buildTypes {
@@ -34,6 +48,13 @@ android {
         }
     }
 
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all { maxHeapSize = '1500m' }
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -45,4 +66,8 @@ dependencies {
     implementation 'androidx.dynamicanimation:dynamicanimation:1.0.0'
     // Test only (never in the APK): plain JVM tests for the module card validators, src/test.
     testImplementation 'junit:junit:4.13.2'
+    // org.json is a part of Android, but its classes in the SDK's android.jar are empty.
+    testImplementation 'org.json:json:20240303'
+    // Home in rows with real views and focus, without a device.
+    testImplementation 'org.robolectric:robolectric:4.13'
 }
