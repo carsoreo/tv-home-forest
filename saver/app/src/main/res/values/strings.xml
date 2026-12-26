@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Forest Photos</string>
+    <string name="address">Address</string>
+    <string name="address_example" translatable="false">192.168.1.20:8095</string>
+    <string name="no_address">No photos yet  ·  Add an address in the screensaver settings</string>
+    <string name="no_photos">No photos yet</string>
+    <string name="address_wrong">Use an address like 192.168.1.20:8095</string>
+    <string name="address_no_http">Outside your home network it has to begin with https://</string>
+</resources>

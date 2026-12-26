@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The colours of the Forest theme for Kodi -->
+<resources>
+    <color name="page">#FF0F1110</color>
+    <color name="text">#FFF3F1EA</color>
+    <color name="green">#FF5FD39A</color>
+    <color name="wrong">#FFFF8A8F</color>
+</resources>
