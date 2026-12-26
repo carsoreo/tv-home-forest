@@ -1,5 +1,5 @@
 name: Bug
-description: The launcher, a script or the prompt did something wrong
+description: The home screen, the screensaver or an install script did something wrong
 labels: [bug]
 body:
   - type: dropdown
@@ -7,12 +7,11 @@ body:
     attributes:
       label: Which part
       options:
-        - Launcher (the home screen)
+        - The home screen
+        - The last film and game of a Batocera box
+        - The screensaver or its web server
         - Install script (build-and-install)
-        - Debloat or restore scripts
-        - tools/tv.py or b64push.py
-        - The prompt (PROMPT.md)
-        - Website (cleanyour.tv)
+        - A guide
     validations:
       required: true
   - type: input

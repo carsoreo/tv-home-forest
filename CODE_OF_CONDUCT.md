@@ -27,6 +27,8 @@ to a tweet. Keep it like that.
 
 ## Enforcement
 
+In this repository: open an issue, or report the comment to GitHub. The following is about the original project.
+
 Maintainers may edit, hide or remove content and block accounts that break these rules, with a
 short explanation. To report something, open an issue, or if it is private, message
 [@gathint on X](https://x.com/gathint). Reports are read by the maintainer and handled within a

@@ -1,5 +1,9 @@
 # Contributing
 
+> This is a build of [cleanyourtv](https://github.com/Gathin23/cleanyourtv). **TV lists, the prompt, the tools and what the original launcher does**
+> belong there: send them to that project, so that everybody gets them. **Home in rows, the lava lamp, the last film and game, and the screensaver** are only
+> here: issues and pull requests for those are welcome in this repository. What follows is the original project's guide.
+
 Thanks for helping more TVs lose their ads. Three kinds of contributions are especially welcome.
 
 ## 1. Add your TV model

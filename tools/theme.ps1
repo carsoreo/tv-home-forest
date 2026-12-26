@@ -34,7 +34,7 @@ $uri = "content://$pkg.theme"
 $tmp = '/data/local/tmp/cyt-theme'
 # A file's staging path; wallpapers/a.jpg is staged as $tmp-wallpapers-a.jpg.
 function Stage($name) { "$tmp-$($name -replace '/', '-')" }
-function Put($name) { $t = Stage $name; "cp $t $dir/$name 2>/dev/null || content write --uri $uri/$name < $t; rm -f $t" }
+function Put($name) { $t = Stage $name; "if cp $t $dir/$name 2>/dev/null; then chmod 644 $dir/$name 2>/dev/null; else content write --uri $uri/$name < $t; fi; rm -f $t" }
 function Drop($name) { "rm -f $dir/$name 2>/dev/null; content delete --uri $uri/$name 2>/dev/null" }
 
 if ($Reset) {

@@ -3,6 +3,13 @@
 CleanYourTV talks to TVs over ADB and installs a launcher on them, so a security bug here can
 reach people's living rooms. Please report anything you find privately, not in a public issue.
 
+## In this repository
+
+This is a build of [cleanyourtv](https://github.com/Gathin23/cleanyourtv) with its own home screen in rows, a screensaver (`saver/`) and the
+connection to a Batocera box. For what is only here, use
+[**Report a vulnerability** in this repository's Security tab](https://github.com/carsoreo/tv-home-forest/security/advisories/new). All that follows is about what
+comes from the original project, and goes to its maintainer.
+
 ## How to report
 
 Use GitHub's private vulnerability reporting: open the

@@ -38,7 +38,8 @@ URI=content://$PKG.theme
 TMP=/data/local/tmp/cyt-theme
 # A file's staging path; wallpapers/a.jpg is staged as $TMP-wallpapers-a.jpg.
 stage() { echo "$TMP-${1//\//-}"; }
-put() { echo "cp $(stage "$1") $DIR/$1 2>/dev/null || content write --uri $URI/$1 < $(stage "$1"); rm -f $(stage "$1")"; }
+# The shell owns what it copies, and Android 12 has directories where the launcher cannot read that: hence chmod.
+put() { echo "if cp $(stage "$1") $DIR/$1 2>/dev/null; then chmod 644 $DIR/$1 2>/dev/null; else content write --uri $URI/$1 < $(stage "$1"); fi; rm -f $(stage "$1")"; }
 del() { echo "rm -f $DIR/$1 2>/dev/null; content delete --uri $URI/$1 2>/dev/null"; }
 
 if [ "${1:-}" = --reset ]; then
